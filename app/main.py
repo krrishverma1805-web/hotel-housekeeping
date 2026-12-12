@@ -1,0 +1,38 @@
+"""App entry point: one process serves the board page and the JSON API.
+
+Run with: uvicorn app.main:app --reload
+"""
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, Request
+from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+
+from app import api
+from app.database import Base, SessionLocal, engine
+from app.seed import CLEANERS, seed_rooms
+
+APP_DIR = Path(__file__).parent
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    Base.metadata.create_all(engine)
+    with SessionLocal() as db:
+        seed_rooms(db)
+    yield
+
+
+app = FastAPI(title="Housekeeping board", lifespan=lifespan)
+app.include_router(api.router)
+app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
+templates = Jinja2Templates(directory=APP_DIR / "templates")
+
+
+@app.get("/", response_class=HTMLResponse, include_in_schema=False)
+def board(request: Request):
+    return templates.TemplateResponse(request, "index.html", {"cleaners": CLEANERS})
