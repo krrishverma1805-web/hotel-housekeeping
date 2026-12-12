@@ -1,0 +1,62 @@
+# Notes
+
+Draft of the short note for the submission. Edit it so it's in your own words.
+
+## Decisions
+
+- **One process, no build step.** FastAPI serves the page and the API, and
+  SQLite holds the data. The page is server-rendered HTML with a little plain
+  JavaScript. For ten rooms and one screen, a frontend framework would add
+  more to explain than it saves.
+- **Rules live in one file.** `app/services.py` holds every state change, so the
+  routes stay one line each and the rules are easy to find and test.
+- **The board never trusts itself.** After every action the page reloads the
+  room and the board from the API, so what staff see is what the server has.
+- **Actions that don't fit are refused, not ignored.** Checking out an empty
+  room, or marking a ready room cleaned, returns a 409 with a plain message. In
+  the panel those buttons are simply disabled.
+- **Completing a cleaning task only makes a *dirty* room ready.** A guest still
+  in the room can ask for cleaning; finishing that must not show the room as
+  free.
+- **The LLM can only add tasks.** It never changes a room's status. Any failure
+  (no key, timeout, API error, refusal, wrong JSON shape, an empty list, or the
+  model saying it's unsure) becomes one task holding the guest's exact words
+  with a "Needs review" badge. The reply is checked with a strict Pydantic
+  model even though the API is also asked for structured JSON.
+- **"Skip cleaning today" becomes a request task**, not a cleaning task and not
+  a hidden note, so staff see it on the board.
+- **Out-of-order events:** the room follows the event that happened last by
+  `occurred_at`. A late event that is older than one already processed is stored
+  but not applied. That gives the same result as replaying every event in
+  `occurred_at` order, without replaying anything.
+- **Added `guest_name` to Event.** A checkin has to say who checked in. It's
+  optional because the sample feed doesn't include it; the board then shows
+  "Guest (no name given)".
+
+## Trade-offs and what's unfinished
+
+- Board actions (Check out on the panel) aren't stored as events, so an old
+  event that arrives very late is only compared with other events, not with
+  what staff did by hand.
+- Duplicate events are found by checking for the `event_id` before inserting.
+  Two copies arriving at exactly the same moment could both pass the check; the
+  unique constraint would then reject the second with a 500 instead of a clean
+  `duplicate: true`.
+- When a guest checks out, their open request tasks stay open for staff to
+  close.
+- No login. Anyone with the link can change the board, which the brief asks for.
+- The board doesn't update by itself; staff tap Refresh, and it reloads after
+  every action.
+- SQLite on a free host resets on restart.
+
+## What I'd do next
+
+- Auto-refresh the board (polling every few seconds is enough at this size).
+- Record board actions as events too, so all changes share one timeline.
+- Let staff edit or split a "Needs review" task instead of only closing it.
+- A short history per room (who cleaned it, when).
+
+## How I used AI tools
+
+<!-- Fill this in honestly: which tools you used, for what, and what you
+     checked or changed yourself. -->
