@@ -23,6 +23,12 @@ Draft of the short note for the submission. Edit it so it's in your own words.
   model saying it's unsure) becomes one task holding the guest's exact words
   with a "Needs review" badge. The reply is checked with a strict Pydantic
   model even though the API is also asked for structured JSON.
+- **Gemini, on the free tier.** The provider sits behind one function,
+  `ask_llm`, so switching from Claude to Gemini only touched that function and
+  the config. Google's free tier may use requests to improve its models, which
+  is fine for a demo but would need the paid tier for real guest data. When I
+  tested it, `gemini-3.8-flash` was overloaded (errors 503 and 504), so the
+  default is `gemini-3.5-flash`, which answered in about 2 seconds.
 - **"Skip cleaning today" becomes a request task**, not a cleaning task and not
   a hidden note, so staff see it on the board.
 - **Out-of-order events:** the room follows the event that happened last by

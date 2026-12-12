@@ -15,14 +15,14 @@ plain JavaScript, so there is no build step.
 python3.11 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements-dev.txt
-export ANTHROPIC_API_KEY=...   # optional, see below
+export GEMINI_API_KEY=...      # optional, free from aistudio.google.com
 uvicorn app.main:app --reload
 ```
 
 Open http://localhost:8000. The first run creates `housekeeping.db` and seeds
 rooms 101 to 110. Delete that file to start over.
 
-Without `ANTHROPIC_API_KEY` everything still works, but every guest request
+Without `GEMINI_API_KEY` everything still works, but every guest request
 goes to staff review instead of being split into tasks.
 
 ## Test it
@@ -67,7 +67,7 @@ Interactive docs are at http://localhost:8000/docs.
 
 ## Guest requests and the LLM
 
-`POST /api/guest-request` sends the room number and message to Claude, using
+`POST /api/guest-request` sends the room number and message to Gemini, using
 the prompt in `GUEST_REQUEST_PROMPT` in `app/llm.py`. The reply must be JSON:
 
 ```json
@@ -75,9 +75,13 @@ the prompt in `GUEST_REQUEST_PROMPT` in `app/llm.py`. The reply must be JSON:
 ```
 
 One task is created per item. If the model says `needs_review`, returns no
-tasks, times out, errors, refuses or sends anything that doesn't match that
+tasks, times out, errors, is blocked or sends anything that doesn't match that
 shape, exactly **one** request task is created with the guest's exact message
 and a **Needs review** badge. Nothing is guessed and nothing is dropped.
+
+The model is `gemini-3.5-flash` by default; set `LLM_MODEL` to use another one.
+Each call has a 15-second limit and one retry, so a busy model can't hang the
+board.
 
 "Extra towels, and please skip cleaning today" gives two request tasks
 ("Extra towels", "Skip cleaning today"). It never creates a cleaning task or
@@ -105,7 +109,7 @@ app/
   main.py          app setup, startup (create tables + seed), the board page
   api.py           the JSON routes, kept thin
   services.py      the housekeeping rules: checkout, clean, tasks, events
-  llm.py           GUEST_REQUEST_PROMPT and the Claude call with its fallbacks
+  llm.py           GUEST_REQUEST_PROMPT and the Gemini call
   models.py        Room, Task, Event tables
   schemas.py       request/response shapes and validation
   seed.py          the ten starting rooms and the cleaner list
@@ -128,5 +132,5 @@ Common changes:
 ## Deploy
 
 `render.yaml` deploys this to Render's free tier: connect the repo, then set
-`ANTHROPIC_API_KEY` in the dashboard. The free tier's disk isn't persistent,
+`GEMINI_API_KEY` in the dashboard. The free tier's disk isn't persistent,
 so the board goes back to the seed data whenever the service restarts.
