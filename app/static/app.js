@@ -33,7 +33,7 @@ const STATUS = {
     label: "Ready",
     dot: "bg-emerald-500",
     pill: "bg-emerald-50 text-emerald-700",
-    hint: "Clean and ready for the next guest.",
+    hint: "Clean and empty. Type the guest's name to check them in.",
     empty: "No rooms ready yet",
   },
 };
@@ -47,6 +47,7 @@ const ICON_PATHS = {
   sparkle: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/>',
   cleaned: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/>',
   door: '<path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/>',
+  checkin: '<path d="M14 4h5v16h-5M4 12h10m-4-4l4 4-4 4"/>',
 };
 
 let rooms = []; // the last list the server sent
@@ -101,6 +102,11 @@ function plural(count, word) {
 
 function badge(text, colors) {
   return `<span class="whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${colors}">${esc(text)}</span>`;
+}
+
+// Once the guest is in, today's arrival has happened.
+function arrivalBadge(room) {
+  return badge(room.status === "occupied" ? "Arrived today" : "Arriving today", "bg-violet-100 text-violet-800");
 }
 
 function wait(ms) {
@@ -206,7 +212,7 @@ function emptyColumn(text) {
 function roomCard(room, index, motion) {
   const badges = [
     room.needs_review && badge("Needs review", "bg-amber-100 text-amber-800"),
-    room.arriving_today && badge("Arriving today", "bg-violet-100 text-violet-800"),
+    room.arriving_today && arrivalBadge(room),
   ].filter(Boolean);
   const tasks = room.open_task_count
     ? `<span class="rounded-full bg-stone-900 px-2 py-0.5 font-medium text-white">${plural(room.open_task_count, "task")}</span>`
@@ -322,17 +328,19 @@ function renderPanel(room) {
         <div class="mt-2 flex flex-wrap items-center gap-2 text-sm text-stone-500">
           ${badge(status.label, status.pill)}
           <span class="truncate">${esc(guestLabel(room))}</span>
-          ${room.arriving_today ? badge("Arriving today", "bg-violet-100 text-violet-800") : ""}
+          ${room.arriving_today ? arrivalBadge(room) : ""}
         </div>
       </div>
       ${closeButton()}
     </div>
 
     <p class="mt-5 rounded-xl bg-stone-50 px-4 py-3 text-sm text-stone-600">${status.hint}</p>
-    <div class="mt-3 grid grid-cols-2 gap-2">
-      ${actionButton("clean", "Mark cleaned", "cleaned", room.status === "dirty", "bg-emerald-600 hover:bg-emerald-700")}
-      ${actionButton("checkout", "Check out", "door", room.status === "occupied", "bg-sky-600 hover:bg-sky-700")}
-    </div>
+    <div class="mt-3">${nextStep(room)}</div>
+
+    ${room.status === "occupied"
+      ? sectionTitle("Guest name") +
+        `<div class="mt-3">${guestNameForm("rename", room.guest_name, "Save", "check", "bg-stone-900 hover:bg-stone-800")}</div>`
+      : ""}
 
     ${sectionTitle("Cleaner")}
     <div class="mt-3 flex flex-wrap gap-2">${cleanerChips(room.cleaner_name)}</div>
@@ -363,15 +371,41 @@ function renderPanel(room) {
     </form>`;
 }
 
-function actionButton(action, label, iconName, enabled, colors) {
-  const look = enabled
-    ? `${colors} text-white shadow-sm active:scale-[0.97] disabled:opacity-60`
-    : "bg-stone-100 text-stone-400 cursor-not-allowed";
+// The one action that fits the room's status: dirty -> clean it,
+// occupied -> check the guest out, ready -> check a new guest in.
+function nextStep(room) {
+  if (room.status === "dirty") {
+    return actionButton("clean", "Mark cleaned", "cleaned", "bg-emerald-600 hover:bg-emerald-700");
+  }
+  if (room.status === "occupied") {
+    return actionButton("checkout", "Check out", "door", "bg-sky-600 hover:bg-sky-700");
+  }
+  return guestNameForm("checkin", "", "Check in", "checkin", "bg-violet-600 hover:bg-violet-700");
+}
+
+function actionButton(action, label, iconName, colors) {
   return `
-    <button data-action="${action}" ${enabled ? "" : "disabled"}
-            class="flex items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-semibold transition ${look}">
+    <button data-action="${action}"
+            class="flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-semibold text-white shadow-sm
+                   transition active:scale-[0.98] disabled:opacity-60 ${colors}">
       ${icon(iconName)} ${label}
     </button>`;
+}
+
+function guestNameForm(action, name, label, iconName, colors) {
+  return `
+    <form data-action="${action}" class="flex gap-2">
+      <label for="guest-name" class="sr-only">Guest name</label>
+      <input id="guest-name" name="guest_name" value="${esc(name)}" required maxlength="100" autocomplete="off"
+             placeholder="Guest name"
+             class="min-w-0 flex-1 rounded-xl border-0 bg-stone-50 px-3 py-3 text-base ring-1 ring-stone-200 transition
+                    placeholder:text-stone-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-stone-900 md:text-sm">
+      <button type="submit"
+              class="flex shrink-0 items-center gap-2 rounded-xl px-4 text-sm font-semibold text-white shadow-sm transition
+                     active:scale-[0.97] disabled:opacity-60 ${colors}">
+        ${icon(iconName)} ${label}
+      </button>
+    </form>`;
 }
 
 function cleanerChips(current) {
@@ -475,9 +509,32 @@ panelBody.addEventListener("click", (event) => {
   }
 });
 
-panelBody.addEventListener("submit", async (event) => {
+panelBody.addEventListener("submit", (event) => {
   event.preventDefault();
   const form = event.target;
+  if (form.dataset.action === "guest-request") addGuestRequest(form);
+  else saveGuestName(form);
+});
+
+// Check a guest in to a ready room, or add/fix the name of the guest staying.
+function saveGuestName(form) {
+  const name = form.guest_name.value.trim();
+  const button = form.querySelector('button[type="submit"]');
+  const number = openRoomNumber;
+  if (!name) {
+    form.guest_name.focus();
+    return showToast("Type the guest's name first");
+  }
+  if (form.dataset.action === "checkin") {
+    runAction(button, () => api(roomPath("checkin"), { method: "POST", body: { guest_name: name } }),
+      `${name} checked in to room ${number}`);
+  } else if (name !== form.guest_name.defaultValue) {
+    runAction(button, () => api(roomPath("guest"), { method: "POST", body: { guest_name: name } }),
+      `Guest name saved for room ${number}`);
+  }
+}
+
+async function addGuestRequest(form) {
   const button = form.querySelector('button[type="submit"]');
   const message = form.message.value.trim();
   if (!message) return;
@@ -492,7 +549,7 @@ panelBody.addEventListener("submit", async (event) => {
   }
   // The panel has been re-rendered, so look the result spot up again.
   panelBody.querySelector("[data-result]").innerHTML = requestResult(result);
-});
+}
 
 panel.addEventListener("click", (event) => {
   if (event.target.closest("[data-close]")) closePanel();

@@ -3,7 +3,7 @@
 A small web app for hotel housekeeping staff: a board of rooms grouped into
 **Occupied**, **Dirty** and **Ready**. It's built for phones first and lays out
 for tablets and desktops too. Tap a room to assign a
-cleaner, mark it cleaned, check the guest out, tick off tasks or add a guest
+cleaner, mark it cleaned, check a guest in or out, tick off tasks or add a guest
 request. An LLM turns free-text guest requests into tasks.
 
 One Python process (FastAPI) serves both the page and the JSON API. Data lives
@@ -58,6 +58,8 @@ task, 409 when an action doesn't fit the room's state, 422 for bad input.
 | GET | `/api/rooms/{number}` | | One room with its open tasks |
 | POST | `/api/rooms/{number}/assign` | `{"cleaner_name": "Ana"}` (`null` unassigns) | Set the cleaner |
 | POST | `/api/rooms/{number}/clean` | | Dirty → ready, closes the cleaning task |
+| POST | `/api/rooms/{number}/checkin` | `{"guest_name": "Sara Kim"}` | Ready → occupied with that guest |
+| POST | `/api/rooms/{number}/guest` | `{"guest_name": "Sara Kim"}` | Add or fix the name of the guest staying |
 | POST | `/api/rooms/{number}/checkout` | | Occupied → dirty, adds a cleaning task |
 | GET | `/api/tasks?status=open` | | Tasks, newest first (`status` optional) |
 | POST | `/api/tasks/{id}/done` | | Complete a task |

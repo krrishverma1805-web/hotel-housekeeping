@@ -47,6 +47,30 @@ def assign_cleaner(db: Session, number: str, cleaner_name: str | None) -> Room:
     return room
 
 
+def check_in_guest(db: Session, number: str, guest_name: str) -> Room:
+    room = get_room(db, number)
+    # Only a clean, empty room takes a new guest. The booking feed can still
+    # check anyone in, because the hotel's booking system has the last word.
+    if room.status != "ready":
+        raise HTTPException(
+            status_code=409, detail=f"Room {number} is {room.status}; only ready rooms can take a new guest"
+        )
+    check_in(room, guest_name, date.today())
+    db.commit()
+    return room
+
+
+def rename_guest(db: Session, number: str, guest_name: str) -> Room:
+    """Fix or add the name of the guest who is staying, e.g. after a checkin event without one."""
+    room = get_room(db, number)
+    if room.status != "occupied":
+        raise HTTPException(status_code=409, detail=f"Room {number} is {room.status}, so there is no guest to name")
+    room.guest_name = guest_name
+    touch(room)
+    db.commit()
+    return room
+
+
 def check_out(db: Session, number: str) -> Room:
     room = get_room(db, number)
     if room.status != "occupied":

@@ -11,6 +11,7 @@ from app.schemas import (
     AssignIn,
     EventIn,
     EventOut,
+    GuestIn,
     GuestRequestIn,
     GuestRequestOut,
     RoomDetail,
@@ -40,6 +41,16 @@ def assign_cleaner(number: str, body: AssignIn, db: DB):
 @router.post("/rooms/{number}/clean", response_model=RoomDetail)
 def mark_cleaned(number: str, db: DB):
     return services.mark_cleaned(db, number)
+
+
+@router.post("/rooms/{number}/checkin", response_model=RoomDetail)
+def check_in(number: str, body: GuestIn, db: DB):
+    return services.check_in_guest(db, number, body.guest_name)
+
+
+@router.post("/rooms/{number}/guest", response_model=RoomDetail)
+def rename_guest(number: str, body: GuestIn, db: DB):
+    return services.rename_guest(db, number, body.guest_name)
 
 
 @router.post("/rooms/{number}/checkout", response_model=RoomDetail)

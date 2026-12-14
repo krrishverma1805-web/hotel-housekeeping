@@ -47,6 +47,10 @@ class AssignIn(Input):
     cleaner_name: str | None = Field(min_length=1, max_length=50)  # null unassigns
 
 
+class GuestIn(Input):
+    guest_name: str = Field(min_length=1, max_length=100)
+
+
 class GuestRequestIn(Input):
     room_number: str
     message: str = Field(min_length=1, max_length=500)

@@ -24,8 +24,15 @@ Draft of the short note for the submission. Edit it so it's in your own words.
 - **The board never trusts itself.** After every action the page reloads the
   room and the board from the API, so what staff see is what the server has.
 - **Actions that don't fit are refused, not ignored.** Checking out an empty
-  room, or marking a ready room cleaned, returns a 409 with a plain message. In
-  the panel those buttons are simply disabled.
+  room, or marking a ready room cleaned, returns a 409 with a plain message. The
+  panel only offers the next step for the room's status: Mark cleaned when
+  dirty, Check out when occupied, and Check in (with the guest's name) when
+  ready.
+- **Staff can check guests in, but only into ready rooms.** Putting a guest in
+  a dirty or occupied room from the board is refused. Checkin events from the
+  booking feed still apply to any room, because the booking system is the
+  source of truth. The name of a guest who is staying can be added or fixed,
+  which covers checkin events that arrive without a name.
 - **Completing a cleaning task only makes a *dirty* room ready.** A guest still
   in the room can ask for cleaning; finishing that must not show the room as
   free.
@@ -54,7 +61,7 @@ Draft of the short note for the submission. Edit it so it's in your own words.
 
 ## Trade-offs and what's unfinished
 
-- Board actions (Check out on the panel) aren't stored as events, so an old
+- Board actions (Check in and Check out on the panel) aren't stored as events, so an old
   event that arrives very late is only compared with other events, not with
   what staff did by hand.
 - Duplicate events are found by checking for the `event_id` before inserting.

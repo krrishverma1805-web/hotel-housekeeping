@@ -31,6 +31,39 @@ def test_checkout_twice_is_rejected_and_keeps_one_task(client):
     assert len(open_tasks(client, "101", "cleaning")) == 1
 
 
+def test_checkin_puts_the_guest_in_a_ready_room(client):
+    response = client.post("/api/rooms/102/checkin", json={"guest_name": "  Sara Kim "})
+
+    assert response.status_code == 200
+    room = response.json()
+    assert room["status"] == "occupied"
+    assert room["guest_name"] == "Sara Kim"
+    assert room["arriving_today"] is True
+
+
+def test_checkin_is_refused_unless_the_room_is_ready(client):
+    occupied = client.post("/api/rooms/101/checkin", json={"guest_name": "Sara Kim"})
+    dirty = client.post("/api/rooms/103/checkin", json={"guest_name": "Sara Kim"})
+    blank = client.post("/api/rooms/102/checkin", json={"guest_name": "   "})
+
+    assert occupied.status_code == 409
+    assert dirty.status_code == 409
+    assert blank.status_code == 422
+    assert client.get("/api/rooms/101").json()["guest_name"] == "Maya Patel"
+    assert client.get("/api/rooms/102").json()["status"] == "ready"
+
+
+def test_guest_name_can_be_added_after_a_checkin_event_without_one(client):
+    event = {"event_id": "e9", "type": "checkin", "room": "106", "occurred_at": "2027-01-10T14:00:00Z"}
+    client.post("/api/events", json=event)
+
+    response = client.post("/api/rooms/106/guest", json={"guest_name": "Sara Kim"})
+
+    assert response.status_code == 200
+    assert response.json()["guest_name"] == "Sara Kim"
+    assert client.post("/api/rooms/102/guest", json={"guest_name": "Sara Kim"}).status_code == 409
+
+
 def test_board_page_has_all_three_columns(client):
     page = client.get("/")
 
