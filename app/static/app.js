@@ -283,14 +283,33 @@ async function openRoom(number) {
   await refreshPanel();
 }
 
-async function refreshPanel() {
+// Re-draw the open room from the server. Anything typed but not sent yet is
+// put back, so picking a cleaner never wipes a half-typed guest name. `sent`
+// names the form that was just submitted; only that one starts empty again.
+async function refreshPanel({ sent } = {}) {
   if (!openRoomNumber) return;
   try {
-    renderPanel(await api(`/api/rooms/${encodeURIComponent(openRoomNumber)}`));
+    const room = await api(`/api/rooms/${encodeURIComponent(openRoomNumber)}`);
+    const drafts = unsentText(sent);
+    renderPanel(room);
+    restoreText(drafts);
   } catch (error) {
     panelBody.innerHTML = `
       <div class="flex justify-end">${closeButton()}</div>
       <p class="py-8 text-center text-sm text-red-700">Couldn't load this room: ${esc(error.message)}</p>`;
+  }
+}
+
+function unsentText(sentForm) {
+  return [...panelBody.querySelectorAll("form[data-action] input, form[data-action] textarea")]
+    .filter((field) => field.value !== field.defaultValue && field.form.dataset.action !== sentForm)
+    .map((field) => ({ form: field.form.dataset.action, name: field.name, value: field.value }));
+}
+
+function restoreText(drafts) {
+  for (const { form, name, value } of drafts) {
+    const field = panelBody.querySelector(`form[data-action="${form}"] [name="${name}"]`);
+    if (field) field.value = value; // gone if the room changed, e.g. the check-in box once a guest is in
   }
 }
 
@@ -459,7 +478,7 @@ async function runAction(control, request, successMessage) {
   control.disabled = true;
   try {
     const result = await request();
-    await Promise.all([refreshPanel(), loadBoard()]);
+    await Promise.all([refreshPanel({ sent: control.form?.dataset.action }), loadBoard()]);
     if (successMessage) showToast(successMessage, "success");
     return result;
   } catch (error) {

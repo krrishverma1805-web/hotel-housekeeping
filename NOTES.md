@@ -23,6 +23,8 @@ Draft of the short note for the submission. Edit it so it's in your own words.
   routes stay one line each and the rules are easy to find and test.
 - **The board never trusts itself.** After every action the page reloads the
   room and the board from the API, so what staff see is what the server has.
+  Text typed into the panel but not sent yet (a guest name, a request) is
+  carried over the reload, so one action never wipes another half-done one.
 - **Actions that don't fit are refused, not ignored.** Checking out an empty
   room, or marking a ready room cleaned, returns a 409 with a plain message. The
   panel only offers the next step for the room's status: Mark cleaned when
