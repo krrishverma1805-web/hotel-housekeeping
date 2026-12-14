@@ -79,7 +79,8 @@ tasks, times out, errors, is blocked or sends anything that doesn't match that
 shape, exactly **one** request task is created with the guest's exact message
 and a **Needs review** badge. Nothing is guessed and nothing is dropped.
 
-The model is `gemini-3.5-flash` by default; set `LLM_MODEL` to use another one.
+The model is `gemini-3.5-flash-lite` by default; set `LLM_MODEL` to use another
+one (on Vercel, in the project's environment variables, then redeploy).
 Each call has a 15-second limit and one retry, so a busy model can't hang the
 board.
 

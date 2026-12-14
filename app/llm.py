@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 log = logging.getLogger(__name__)
 
-MODEL = os.environ.get("LLM_MODEL", "gemini-3.5-flash")
+MODEL = os.environ.get("LLM_MODEL", "gemini-3.5-flash-lite")
 TIMEOUT_SECONDS = 15
 
 GUEST_REQUEST_PROMPT = """\
