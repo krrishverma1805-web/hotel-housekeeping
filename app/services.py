@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app import llm
-from app.models import Event, Room, Task, utcnow
+from app.models import Event, Room, Task, hotel_date, hotel_today, utcnow
 from app.schemas import EventIn
 
 
@@ -55,7 +55,23 @@ def check_in_guest(db: Session, number: str, guest_name: str) -> Room:
         raise HTTPException(
             status_code=409, detail=f"Room {number} is {room.status}; only ready rooms can take a new guest"
         )
-    check_in(room, guest_name, date.today())
+    check_in(room, guest_name, hotel_today())
+    db.commit()
+    return room
+
+
+def set_expected_arrival(db: Session, number: str, arrival_date: date | None) -> Room:
+    """Note when the next guest is due, so staff know which rooms to get ready first."""
+    room = get_room(db, number)
+    # For an occupied room the date is when its guest arrived; it only changes by checking in or out.
+    if room.status == "occupied":
+        raise HTTPException(
+            status_code=409, detail=f"Room {number} has a guest in it; check them out before booking the next one"
+        )
+    if arrival_date is not None and arrival_date < hotel_today():
+        raise HTTPException(status_code=422, detail="The arrival date can't be in the past")
+    room.arrival_date = arrival_date
+    touch(room)
     db.commit()
     return room
 
@@ -144,7 +160,7 @@ def record_event(db: Session, event: EventIn) -> tuple[Room, bool, bool]:
     if applied and event.type == "checkout":
         vacate(room)
     elif applied:
-        check_in(room, event.guest_name, event.occurred_at.date())
+        check_in(room, event.guest_name, hotel_date(event.occurred_at))
     try:
         db.commit()
     except IntegrityError:

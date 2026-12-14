@@ -60,6 +60,7 @@ task, 409 when an action doesn't fit the room's state, 422 for bad input.
 | POST | `/api/rooms/{number}/clean` | | Dirty → ready, closes the cleaning task |
 | POST | `/api/rooms/{number}/checkin` | `{"guest_name": "Sara Kim"}` | Ready → occupied with that guest |
 | POST | `/api/rooms/{number}/guest` | `{"guest_name": "Sara Kim"}` | Add or fix the name of the guest staying |
+| POST | `/api/rooms/{number}/arrival` | `{"arrival_date": "2026-12-16"}` or `null` | When the next guest is due (empty rooms only) |
 | POST | `/api/rooms/{number}/checkout` | | Occupied → dirty, adds a cleaning task |
 | GET | `/api/tasks?status=open` | | Tasks, newest first (`status` optional) |
 | POST | `/api/tasks/{id}/done` | | Complete a task |
@@ -103,8 +104,11 @@ changes the room's status.
   we already have is stored with `"applied": false` and leaves the room alone.
   So a checkout that arrives after its checkin, but happened before it, leaves
   the room occupied.
-- **Priority:** rooms with a guest arriving today come first in each column
-  and get an "Arriving today" badge.
+- **Priority:** staff set the day the next guest is due on an empty room.
+  Rooms with a guest arriving today come first in each column and get an
+  "Arriving today" badge; later arrivals show the day ("Arriving tomorrow").
+  "Today" is the hotel's date (`HOTEL_TIMEZONE`, default `Asia/Kolkata`), not
+  the server's, which runs on UTC.
 
 ## Where things are
 

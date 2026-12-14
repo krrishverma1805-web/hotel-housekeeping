@@ -1,11 +1,11 @@
 """Made-up starting data so the board is not empty on first run."""
 
-from datetime import date, timedelta
+from datetime import timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Room, Task
+from app.models import Room, Task, hotel_today
 
 CLEANERS = ["Ana", "Bilal", "Chen", "Dina"]
 
@@ -15,7 +15,7 @@ ROOMS = [
     ("102", "ready", None, None, None),
     ("103", "dirty", None, 0, "Ana"),
     ("104", "occupied", "Tom Becker", 0, None),
-    ("105", "dirty", None, None, "Bilal"),
+    ("105", "dirty", None, 1, "Bilal"),
     ("106", "ready", None, None, "Chen"),
     ("107", "occupied", "Lena Fischer", -1, None),
     ("108", "dirty", None, None, None),
@@ -27,7 +27,7 @@ ROOMS = [
 def seed_rooms(db: Session) -> None:
     if db.scalar(select(Room.id).limit(1)) is not None:
         return
-    today = date.today()
+    today = hotel_today()
     for number, status, guest, arrival_offset, cleaner in ROOMS:
         room = Room(
             number=number,

@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app import services
 from app.database import get_db
 from app.schemas import (
+    ArrivalIn,
     AssignIn,
     EventIn,
     EventOut,
@@ -46,6 +47,11 @@ def mark_cleaned(number: str, db: DB):
 @router.post("/rooms/{number}/checkin", response_model=RoomDetail)
 def check_in(number: str, body: GuestIn, db: DB):
     return services.check_in_guest(db, number, body.guest_name)
+
+
+@router.post("/rooms/{number}/arrival", response_model=RoomDetail)
+def set_expected_arrival(number: str, body: ArrivalIn, db: DB):
+    return services.set_expected_arrival(db, number, body.arrival_date)
 
 
 @router.post("/rooms/{number}/guest", response_model=RoomDetail)

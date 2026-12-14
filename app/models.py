@@ -1,6 +1,8 @@
 """The three tables: rooms, their tasks, and booking events."""
 
+import os
 from datetime import UTC, date, datetime
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -11,6 +13,20 @@ from app.database import Base
 def utcnow() -> datetime:
     # SQLite has no timezones, so every timestamp is stored as naive UTC.
     return datetime.now(UTC).replace(tzinfo=None)
+
+
+# "Today" follows the hotel's own calendar, not the server's (Vercel runs on UTC,
+# which would still say yesterday until 5:30 am in India).
+HOTEL_TIMEZONE = ZoneInfo(os.environ.get("HOTEL_TIMEZONE", "Asia/Kolkata"))
+
+
+def hotel_today() -> date:
+    return datetime.now(HOTEL_TIMEZONE).date()
+
+
+def hotel_date(moment: datetime) -> date:
+    """The hotel's calendar day for a stored (naive UTC) timestamp."""
+    return moment.replace(tzinfo=UTC).astimezone(HOTEL_TIMEZONE).date()
 
 
 class Room(Base):
@@ -39,8 +55,15 @@ class Room(Base):
         return any(task.needs_review for task in self.open_tasks)
 
     @property
+    def days_until_arrival(self) -> int | None:
+        """0 is today, 1 tomorrow; negative if the date has passed."""
+        if self.arrival_date is None:
+            return None
+        return (self.arrival_date - hotel_today()).days
+
+    @property
     def arriving_today(self) -> bool:
-        return self.arrival_date == date.today()
+        return self.days_until_arrival == 0
 
 
 class Task(Base):

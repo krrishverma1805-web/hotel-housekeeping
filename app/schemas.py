@@ -28,6 +28,7 @@ class RoomOut(BaseModel):
     guest_name: str | None
     arrival_date: date | None
     arriving_today: bool
+    days_until_arrival: int | None
     cleaner_name: str | None
     open_task_count: int
     needs_review: bool
@@ -49,6 +50,10 @@ class AssignIn(Input):
 
 class GuestIn(Input):
     guest_name: str = Field(min_length=1, max_length=100)
+
+
+class ArrivalIn(Input):
+    arrival_date: date | None  # null clears it
 
 
 class GuestRequestIn(Input):

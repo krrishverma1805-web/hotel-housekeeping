@@ -39,6 +39,15 @@ Draft of the short note for the submission. Edit it so it's in your own words.
   booking feed still apply to any room, because the booking system is the
   source of truth. The name of a guest who is staying can be added or fixed,
   which covers checkin events that arrive without a name.
+- **Staff set when the next guest is due.** An empty room (dirty or ready) can
+  get an expected arrival date: today, tomorrow or any later day, never a past
+  one. That date is what drives "Arriving today" and the room's place in its
+  column. An occupied room's date is the day its guest arrived, so it can't be
+  edited; it changes only by checking in or out.
+- **"Today" is the hotel's day, not the server's.** Vercel runs on UTC, which
+  in India would still say yesterday until 5:30 am. Dates use the hotel's time
+  zone (`HOTEL_TIMEZONE`, default `Asia/Kolkata`), including the day a booking
+  event's check-in counts as.
 - **Completing a cleaning task only makes a *dirty* room ready.** A guest still
   in the room can ask for cleaning; finishing that must not show the room as
   free.
@@ -80,9 +89,12 @@ Draft of the short note for the submission. Edit it so it's in your own words.
   and changed rooms glow briefly. That's polling, not live push, so another
   person's change can take up to 15 seconds to show. The open room panel isn't
   refreshed on that timer, so it never wipes a request someone is typing.
-- The seed's arrival dates are set relative to the day the data is created, so
-  "Arriving today" is only right on that day. Locally, delete `housekeeping.db`
-  to reseed; on the live site, empty the tables in the Neon console.
+- The demo data's arrival dates are set relative to the day it was loaded, so
+  they go out of date; staff can set new ones from the room panel. To start
+  over, delete `housekeeping.db` locally, or empty the tables in the Neon
+  console on the live site.
+- A booked arrival whose day passes without a check-in just stops showing a
+  badge. A real hotel would want a "no-show" flag instead.
 
 ## What I'd do next
 

@@ -16,6 +16,7 @@ from sqlalchemy.exc import IntegrityError, ProgrammingError
 
 from app import api
 from app.database import Base, SessionLocal, engine
+from app.models import hotel_today
 from app.seed import CLEANERS, seed_rooms
 
 APP_DIR = Path(__file__).parent
@@ -43,4 +44,4 @@ templates = Jinja2Templates(directory=APP_DIR / "templates")
 
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)
 def board(request: Request):
-    return templates.TemplateResponse(request, "index.html", {"cleaners": CLEANERS})
+    return templates.TemplateResponse(request, "index.html", {"cleaners": CLEANERS, "today": hotel_today().isoformat()})

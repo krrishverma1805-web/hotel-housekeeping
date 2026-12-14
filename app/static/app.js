@@ -104,9 +104,31 @@ function badge(text, colors) {
   return `<span class="whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${colors}">${esc(text)}</span>`;
 }
 
-// Once the guest is in, today's arrival has happened.
+// When the next guest is due. Once they are in, today's arrival has happened.
+// The server says how many days away the date is, using the hotel's calendar.
 function arrivalBadge(room) {
-  return badge(room.status === "occupied" ? "Arrived today" : "Arriving today", "bg-violet-100 text-violet-800");
+  const days = room.days_until_arrival;
+  if (room.status === "occupied") return days === 0 ? badge("Arrived today", "bg-violet-100 text-violet-800") : "";
+  if (days === 0) return badge("Arriving today", "bg-violet-100 text-violet-800");
+  if (days > 0) return badge(`Arriving ${arrivalWhen(room)}`, "bg-violet-50 text-violet-700 ring-1 ring-inset ring-violet-200");
+  return ""; // no date, or the date has passed without a check-in
+}
+
+function arrivalWhen(room) {
+  if (room.days_until_arrival === 0) return "today";
+  if (room.days_until_arrival === 1) return "tomorrow";
+  return shortDate(room.arrival_date);
+}
+
+function shortDate(isoDate) {
+  return new Date(`${isoDate}T12:00:00`).toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" });
+}
+
+// "2026-12-14" plus 1 day is "2026-12-15", whatever the browser's time zone.
+function addDays(isoDate, days) {
+  const day = new Date(`${isoDate}T12:00:00Z`);
+  day.setUTCDate(day.getUTCDate() + days);
+  return day.toISOString().slice(0, 10);
 }
 
 function wait(ms) {
@@ -220,7 +242,7 @@ function emptyColumn(text) {
 function roomCard(room, index, motion) {
   const badges = [
     room.needs_review && badge("Needs review", "bg-amber-100 text-amber-800"),
-    room.arriving_today && arrivalBadge(room),
+    arrivalBadge(room),
   ].filter(Boolean);
   const tasks = room.open_task_count
     ? `<span class="rounded-full bg-stone-900 px-2 py-0.5 font-medium text-white">${plural(room.open_task_count, "task")}</span>`
@@ -366,11 +388,11 @@ function renderOverview() {
       <p class="flex items-center gap-2 text-xs font-medium text-stone-500"><span class="h-2 w-2 rounded-full ${dot}"></span>${label}</p>
       <p class="mt-1 text-2xl font-semibold tabular-nums text-stone-900">${value}</p>
     </div>`;
-  const list = (title, picked, empty) => `
+  const list = (title, picked, empty, note = (room) => STATUS[room.status].label) => `
     ${sectionTitle(`${title}${picked.length ? ` · ${picked.length}` : ""}`)}
     <ul class="mt-3 space-y-2">
       ${picked.length
-        ? picked.map(overviewRow).join("")
+        ? picked.map((room) => overviewRow(room, note(room))).join("")
         : `<li class="rounded-xl bg-stone-50 px-4 py-3 text-sm text-stone-400">${empty}</li>`}
     </ul>`;
   panelBody.innerHTML = `
@@ -383,12 +405,19 @@ function renderOverview() {
       ${stat("Open tasks", rooms.reduce((sum, room) => sum + room.open_task_count, 0), "bg-stone-800")}
     </div>
     ${list("Arriving today", rooms.filter((room) => room.arriving_today && room.status !== "occupied"), "No more arrivals today")}
+    ${list("Coming up", comingUp(), "No arrivals booked after today", (room) => arrivalWhen(room).replace(/^t/, "T"))}
     ${list("Needs review", rooms.filter((room) => room.needs_review), "Nothing waiting for review")}
     ${list("Dirty with no cleaner", rooms.filter((room) => room.status === "dirty" && !room.cleaner_name), "Every dirty room has a cleaner")}
     <p class="mt-8 text-center text-xs text-stone-400">Pick a room to manage it · press / to search</p>`;
 }
 
-function overviewRow(room) {
+function comingUp() {
+  return rooms
+    .filter((room) => room.status !== "occupied" && room.days_until_arrival > 0)
+    .sort((a, b) => a.days_until_arrival - b.days_until_arrival);
+}
+
+function overviewRow(room, note) {
   return `
     <li>
       <button data-room="${esc(room.number)}"
@@ -397,7 +426,7 @@ function overviewRow(room) {
         <span class="h-2.5 w-2.5 rounded-full ${STATUS[room.status].dot}"></span>
         <span class="font-semibold tabular-nums text-stone-900">${esc(room.number)}</span>
         <span class="min-w-0 flex-1 truncate text-stone-500">${esc(guestLabel(room))}</span>
-        <span class="text-xs text-stone-400">${STATUS[room.status].label}</span>
+        <span class="text-xs text-stone-400">${esc(note)}</span>
       </button>
     </li>`;
 }
@@ -423,7 +452,7 @@ function renderPanel(room) {
         <div class="mt-2 flex flex-wrap items-center gap-2 text-sm text-stone-500">
           ${badge(status.label, status.pill)}
           <span class="truncate">${esc(guestLabel(room))}</span>
-          ${room.arriving_today ? arrivalBadge(room) : ""}
+          ${arrivalBadge(room)}
         </div>
       </div>
       ${closeButton()}
@@ -431,6 +460,8 @@ function renderPanel(room) {
 
     <p class="mt-5 rounded-xl bg-stone-50 px-4 py-3 text-sm text-stone-600">${status.hint}</p>
     <div class="mt-3">${nextStep(room)}</div>
+
+    ${room.status !== "occupied" ? sectionTitle("Next guest arrives") + `<div class="mt-3">${arrivalForm(room)}</div>` : ""}
 
     ${room.status === "occupied"
       ? sectionTitle("Guest name") +
@@ -500,6 +531,30 @@ function guestNameForm(action, name, label, iconName, colors) {
                      active:scale-[0.97] disabled:opacity-60 ${colors}">
         ${icon(iconName)} ${label}
       </button>
+    </form>`;
+}
+
+// When the next guest is due, so staff can see which rooms to get ready first.
+function arrivalForm(room) {
+  const chip = "rounded-full bg-stone-100 px-3 py-1.5 text-xs font-medium text-stone-600 transition hover:bg-stone-200 active:scale-95";
+  return `
+    <form data-action="arrival">
+      <div class="flex gap-2">
+        <label for="arrival-date" class="sr-only">Next guest arrives on</label>
+        <input id="arrival-date" name="arrival_date" type="date" min="${TODAY}" value="${esc(room.arrival_date || "")}"
+               class="min-w-0 flex-1 rounded-xl border-0 bg-stone-50 px-3 py-3 text-base text-stone-800 ring-1 ring-stone-200 transition
+                      focus:bg-white focus:outline-none focus:ring-2 focus:ring-stone-900 md:text-sm">
+        <button type="submit"
+                class="flex shrink-0 items-center gap-2 rounded-xl bg-stone-900 px-4 text-sm font-semibold text-white shadow-sm
+                       transition hover:bg-stone-800 active:scale-[0.97] disabled:opacity-60">
+          ${icon("check")} Save
+        </button>
+      </div>
+      <div class="mt-2 flex flex-wrap gap-2">
+        <button type="button" data-arrival-in="0" class="${chip}">Today</button>
+        <button type="button" data-arrival-in="1" class="${chip}">Tomorrow</button>
+        ${room.arrival_date ? `<button type="button" data-action="clear-arrival" class="${chip}">Clear date</button>` : ""}
+      </div>
     </form>`;
 }
 
@@ -589,6 +644,11 @@ panelBody.addEventListener("click", (event) => {
   if (roomLink) return openRoom(roomLink.dataset.room);
   const quick = event.target.closest("[data-quick]");
   if (quick) return addQuickRequest(quick.dataset.quick);
+  const day = event.target.closest("[data-arrival-in]");
+  if (day) {
+    day.form.arrival_date.value = addDays(TODAY, Number(day.dataset.arrivalIn));
+    return day.form.requestSubmit();
+  }
 
   const button = event.target.closest("button[data-action]");
   if (!button) return;
@@ -603,6 +663,9 @@ panelBody.addEventListener("click", (event) => {
     runAction(button, () => api(roomPath("assign"), { method: "POST", body: { cleaner_name: cleaner || null } }), message);
   } else if (action === "done") {
     completeTask(button, task);
+  } else if (action === "clear-arrival") {
+    runAction(button, () => api(roomPath("arrival"), { method: "POST", body: { arrival_date: null } }),
+      `Room ${number} has no arrival date now`);
   }
 });
 
@@ -610,6 +673,7 @@ panelBody.addEventListener("submit", (event) => {
   event.preventDefault();
   const form = event.target;
   if (form.dataset.action === "guest-request") addGuestRequest(form);
+  else if (form.dataset.action === "arrival") saveArrival(form);
   else saveGuestName(form);
 });
 
@@ -629,6 +693,18 @@ function saveGuestName(form) {
     runAction(button, () => api(roomPath("guest"), { method: "POST", body: { guest_name: name } }),
       `Guest name saved for room ${number}`);
   }
+}
+
+async function saveArrival(form) {
+  const date = form.arrival_date.value;
+  const number = openRoomNumber;
+  if (!date) {
+    form.arrival_date.focus();
+    return showToast("Pick the day the next guest arrives");
+  }
+  const button = form.querySelector('button[type="submit"]');
+  const room = await runAction(button, () => api(roomPath("arrival"), { method: "POST", body: { arrival_date: date } }));
+  if (room) showToast(`Room ${number}: next guest arrives ${arrivalWhen(room)}`, "success");
 }
 
 async function addGuestRequest(form) {
