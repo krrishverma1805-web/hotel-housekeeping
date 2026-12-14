@@ -17,13 +17,26 @@
 <body class="min-h-screen bg-stone-100 text-stone-800 antialiased">
   <div id="app">
     <header class="border-b border-stone-200/80 bg-stone-100/85 backdrop-blur md:sticky md:top-0 md:z-10">
-      <div class="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-4 sm:px-6">
-        <div class="mr-auto min-w-0">
-          <h1 class="text-xl font-semibold tracking-tight">Housekeeping</h1>
-          <p id="updated" class="mt-0.5 text-xs text-stone-500">Loading rooms…</p>
+      <div class="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-4 sm:px-6 xl:max-w-none xl:px-8 xl:py-5">
+        <div class="mr-auto flex min-w-0 items-center gap-3">
+          <span class="hidden h-10 w-10 shrink-0 place-items-center rounded-xl bg-stone-900 text-white shadow-sm md:grid" aria-hidden="true">
+            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <path d="M3 6v12M3 14h18v4M21 14v-2a3 3 0 0 0-3-3h-7v5"/><circle cx="7" cy="11" r="1.6"/>
+            </svg>
+          </span>
+          <div class="min-w-0">
+            <h1 class="text-xl font-semibold tracking-tight">Housekeeping</h1>
+            <p class="mt-0.5 flex items-center gap-1.5 text-xs text-stone-500">
+              <span class="relative flex h-2 w-2" aria-hidden="true">
+                <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60"></span>
+                <span class="relative inline-flex h-2 w-2 rounded-full bg-emerald-500"></span>
+              </span>
+              <span id="updated">Loading rooms…</span>
+            </p>
+          </div>
         </div>
 
-        <label class="relative order-last w-full md:order-none md:w-72">
+        <label class="relative order-last w-full md:order-none md:w-72 xl:w-80">
           <span class="sr-only">Find a room, guest or cleaner</span>
           <svg class="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-stone-400" viewBox="0 0 24 24"
                fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
@@ -61,18 +74,18 @@
       </div>
     </nav>
 
-    <main class="mx-auto max-w-7xl px-4 pb-16 pt-3 sm:px-6 md:pt-6">
+    <main class="mx-auto max-w-7xl px-4 pb-16 pt-3 sm:px-6 md:pt-6 xl:max-w-none xl:px-8 xl:pb-8">
       <div id="board-error" hidden class="py-20 text-center text-sm text-stone-500"></div>
       <div id="board" class="md:grid md:grid-cols-3 md:items-start md:gap-4 lg:gap-6">
         {% for status, label, dot in columns %}
         <section data-section="{{ status }}" aria-label="{{ label }} rooms"
-                 class="md:block md:rounded-3xl md:bg-stone-200/50 md:p-3">
-          <h2 class="mb-3 hidden items-center gap-2 px-1 text-sm font-semibold text-stone-600 md:flex">
+                 class="md:block md:min-h-[calc(100vh-9rem)] md:rounded-3xl md:bg-stone-200/50 md:p-3 xl:p-4">
+          <h2 class="mb-3 hidden items-center gap-2 px-1 text-sm font-semibold text-stone-600 md:flex xl:mb-4 xl:text-base">
             <span class="h-2.5 w-2.5 rounded-full {{ dot }}"></span>{{ label }}
             <span data-count="{{ status }}"
                   class="ml-auto inline-block rounded-full bg-white px-2.5 py-0.5 text-xs tabular-nums text-stone-500 shadow-sm"></span>
           </h2>
-          <ul data-column="{{ status }}" class="grid gap-3 sm:grid-cols-2 md:grid-cols-1">
+          <ul data-column="{{ status }}" class="grid gap-3 sm:grid-cols-2 md:grid-cols-1 min-[1800px]:grid-cols-2">
             {% for _ in range(3) %}<li class="h-28 animate-pulse rounded-2xl bg-white/70"></li>{% endfor %}
           </ul>
         </section>

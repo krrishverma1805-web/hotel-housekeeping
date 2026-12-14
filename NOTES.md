@@ -15,7 +15,11 @@ Draft of the short note for the submission. Edit it so it's in your own words.
 - **Phone first, the same page everywhere.** On a phone the board shows one
   status at a time behind tabs (tap or swipe), and a room opens as a sheet from
   the bottom that can be dragged down to close. From tablet width up, all three
-  columns sit side by side and the room opens as a drawer on the right. It's
+  columns sit side by side and the room opens as a drawer on the right. On
+  laptops and bigger screens the panel stays docked on the right instead: with
+  no room open it shows today at a glance (counts, arrivals, rooms needing
+  review, dirty rooms with no cleaner), and clicking a room swaps it in without
+  covering the board, so staff can go from room to room. It's
   still one template and one script; the motion lives in a small `app.css`
   and is switched off when the device asks for reduced motion. Text fields are
   16px on phones so iOS doesn't zoom in when you type.

@@ -124,6 +124,13 @@ function isPhone() {
   return !window.matchMedia("(min-width: 768px)").matches;
 }
 
+// From laptop width up, the room panel is a fixed column on the right instead
+// of a sheet over the board (see app.css), so the board stays usable beside it.
+const wideScreen = window.matchMedia("(min-width: 1280px)");
+function isDocked() {
+  return wideScreen.matches;
+}
+
 function showToast(message, kind = "error") {
   const text = message.charAt(0).toUpperCase() + message.slice(1);
   const color = kind === "error" ? "text-red-300" : "text-emerald-300";
@@ -190,6 +197,7 @@ function renderBoard() {
       : emptyColumn(query ? "No matches" : STATUS[status].empty);
   }
   lastSeen = seen;
+  if (isDocked() && !openRoomNumber) renderOverview();
 
   // While searching on a phone, jump to a tab that has matches.
   const counts = STATUSES.map((status) => shown.filter((room) => room.status === status).length);
@@ -220,6 +228,7 @@ function roomCard(room, index, motion) {
   return `
     <li class="${motion}" style="--i: ${index}">
       <button data-room="${esc(room.number)}" aria-label="Room ${esc(room.number)}, ${STATUS[room.status].label}"
+              aria-current="${room.number === openRoomNumber}"
               class="card w-full rounded-2xl bg-white p-4 text-left shadow-sm ring-1 ring-stone-200/80 hover:shadow-md
                      focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900">
         <div class="flex items-start justify-between gap-2">
@@ -274,13 +283,24 @@ async function openRoom(number) {
       <div class="h-10 rounded-xl bg-stone-100"></div>
       <div class="h-28 rounded-xl bg-stone-100"></div>
     </div>`;
-  panel.hidden = false;
-  app.inert = true;
-  document.body.classList.add("overflow-hidden");
-  void panel.offsetWidth; // draw the closed position first so the slide-in animates
-  panel.classList.add("open");
-  sheet.focus({ preventScroll: true });
+  markSelected();
+  if (isDocked()) {
+    replay(panelBody, "rise");
+  } else {
+    panel.hidden = false;
+    app.inert = true;
+    document.body.classList.add("overflow-hidden");
+    void panel.offsetWidth; // draw the closed position first so the slide-in animates
+    panel.classList.add("open");
+    sheet.focus({ preventScroll: true });
+  }
   await refreshPanel();
+}
+
+function markSelected() {
+  for (const card of board.querySelectorAll("[data-room]")) {
+    card.setAttribute("aria-current", card.dataset.room === openRoomNumber);
+  }
 }
 
 // Re-draw the open room from the server. Anything typed but not sent yet is
@@ -317,6 +337,12 @@ function closePanel() {
   if (!openRoomNumber) return;
   const number = openRoomNumber;
   openRoomNumber = null;
+  markSelected();
+  if (isDocked()) {
+    renderOverview();
+    replay(panelBody, "rise");
+    return;
+  }
   panel.classList.remove("open");
   app.inert = false;
   document.body.classList.remove("overflow-hidden");
@@ -324,6 +350,56 @@ function closePanel() {
     if (!openRoomNumber) panel.hidden = true; // unless another room opened meanwhile
   }, 400);
   board.querySelector(`[data-room="${CSS.escape(number)}"]`)?.focus({ preventScroll: true });
+}
+
+// What the docked panel shows when no room is open: today at a glance, with
+// the rooms that need someone's attention one click away.
+function renderOverview() {
+  if (!lastSeen) {
+    panelBody.innerHTML = `<div class="animate-pulse space-y-3"><div class="h-8 w-32 rounded-lg bg-stone-100"></div>
+      <div class="grid grid-cols-2 gap-3">${'<div class="h-20 rounded-2xl bg-stone-100"></div>'.repeat(4)}</div></div>`;
+    return;
+  }
+  const count = (test) => rooms.filter(test).length;
+  const stat = (label, value, dot) => `
+    <div class="rounded-2xl bg-stone-50 p-4 ring-1 ring-stone-200/70">
+      <p class="flex items-center gap-2 text-xs font-medium text-stone-500"><span class="h-2 w-2 rounded-full ${dot}"></span>${label}</p>
+      <p class="mt-1 text-2xl font-semibold tabular-nums text-stone-900">${value}</p>
+    </div>`;
+  const list = (title, picked, empty) => `
+    ${sectionTitle(`${title}${picked.length ? ` · ${picked.length}` : ""}`)}
+    <ul class="mt-3 space-y-2">
+      ${picked.length
+        ? picked.map(overviewRow).join("")
+        : `<li class="rounded-xl bg-stone-50 px-4 py-3 text-sm text-stone-400">${empty}</li>`}
+    </ul>`;
+  panelBody.innerHTML = `
+    <h2 class="text-2xl font-semibold tracking-tight text-stone-900">Today</h2>
+    <p class="mt-1 text-sm text-stone-500">${todayLabel()}</p>
+    <div class="mt-5 grid grid-cols-2 gap-3">
+      ${stat("Occupied", count((room) => room.status === "occupied"), STATUS.occupied.dot)}
+      ${stat("To clean", count((room) => room.status === "dirty"), STATUS.dirty.dot)}
+      ${stat("Ready", count((room) => room.status === "ready"), STATUS.ready.dot)}
+      ${stat("Open tasks", rooms.reduce((sum, room) => sum + room.open_task_count, 0), "bg-stone-800")}
+    </div>
+    ${list("Arriving today", rooms.filter((room) => room.arriving_today && room.status !== "occupied"), "No more arrivals today")}
+    ${list("Needs review", rooms.filter((room) => room.needs_review), "Nothing waiting for review")}
+    ${list("Dirty with no cleaner", rooms.filter((room) => room.status === "dirty" && !room.cleaner_name), "Every dirty room has a cleaner")}
+    <p class="mt-8 text-center text-xs text-stone-400">Pick a room to manage it · press / to search</p>`;
+}
+
+function overviewRow(room) {
+  return `
+    <li>
+      <button data-room="${esc(room.number)}"
+              class="flex w-full items-center gap-3 rounded-xl bg-white px-4 py-3 text-left text-sm ring-1 ring-stone-200 transition
+                     hover:bg-stone-50 hover:ring-stone-300 active:scale-[0.99]">
+        <span class="h-2.5 w-2.5 rounded-full ${STATUS[room.status].dot}"></span>
+        <span class="font-semibold tabular-nums text-stone-900">${esc(room.number)}</span>
+        <span class="min-w-0 flex-1 truncate text-stone-500">${esc(guestLabel(room))}</span>
+        <span class="text-xs text-stone-400">${STATUS[room.status].label}</span>
+      </button>
+    </li>`;
 }
 
 function closeButton() {
@@ -509,6 +585,8 @@ function addQuickRequest(text) {
 }
 
 panelBody.addEventListener("click", (event) => {
+  const roomLink = event.target.closest("[data-room]");
+  if (roomLink) return openRoom(roomLink.dataset.room);
   const quick = event.target.closest("[data-quick]");
   if (quick) return addQuickRequest(quick.dataset.quick);
 
@@ -637,7 +715,7 @@ refreshButton.addEventListener("click", async () => {
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && openRoomNumber) closePanel();
   const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName);
-  if (event.key === "/" && !openRoomNumber && !typing) {
+  if (event.key === "/" && (!openRoomNumber || isDocked()) && !typing) {
     event.preventDefault();
     search.focus();
   }
@@ -652,5 +730,26 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden) loadBoard({ quiet: true });
 });
 
+// Crossing the laptop width while the page is open: switch between the
+// docked column and the phone/tablet sheet without losing the open room.
+function placePanel() {
+  if (isDocked()) {
+    panel.hidden = false;
+    app.inert = false;
+    document.body.classList.remove("overflow-hidden");
+    if (!openRoomNumber) renderOverview();
+  } else if (openRoomNumber) {
+    panel.hidden = false;
+    panel.classList.add("open");
+    app.inert = true;
+    document.body.classList.add("overflow-hidden");
+  } else {
+    panel.classList.remove("open");
+    panel.hidden = true;
+  }
+}
+wideScreen.addEventListener("change", placePanel);
+
 showTab(activeTab);
+placePanel();
 loadBoard();

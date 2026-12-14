@@ -46,6 +46,28 @@ button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
   #toast { transform: translateY(12px); }
 }
 
+/* The room you have open is outlined on the board. */
+.card[aria-current="true"], .card[aria-current="true"]:hover { box-shadow: 0 0 0 2px #1c1917, 0 8px 24px -12px rgb(28 25 23 / 0.4); }
+
+/* Laptops and bigger: the panel becomes a fixed column on the right and the
+   board makes room for it. No overlay, so you can click from room to room. */
+@media (min-width: 1280px) {
+  body { padding-right: 27rem; }
+  #panel { left: auto; width: 27rem; z-index: 20; }
+  #panel .backdrop { display: none; }
+  #panel .sheet {
+    inset: 0;
+    width: auto;
+    transform: none;
+    transition: none;
+    border-radius: 0;
+    box-shadow: none;
+    border-left: 1px solid #e7e5e4;
+  }
+  #panel-body { padding: 2rem 1.75rem; }
+  #toast { right: calc(27rem + 1.5rem); }
+}
+
 /* Respect the "reduce motion" setting on phones and computers. */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
