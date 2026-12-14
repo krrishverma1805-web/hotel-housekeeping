@@ -22,6 +22,8 @@ def test_ambiguous_request_creates_one_review_task_with_the_raw_message(client, 
     assert task["note"] == message
     assert task["kind"] == "request"
     assert task["needs_review"] is True
+    # The board card flags the room too, so staff see it without opening every room.
+    assert client.get("/api/rooms/104").json()["needs_review"] is True
 
 
 def test_invalid_json_from_the_model_goes_to_review(client, monkeypatch):

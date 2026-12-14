@@ -35,6 +35,10 @@ class Room(Base):
         return len(self.open_tasks)
 
     @property
+    def needs_review(self) -> bool:
+        return any(task.needs_review for task in self.open_tasks)
+
+    @property
     def arriving_today(self) -> bool:
         return self.arrival_date == date.today()
 

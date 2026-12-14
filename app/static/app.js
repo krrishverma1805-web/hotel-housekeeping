@@ -85,12 +85,16 @@ function roomCard(room) {
   const arriving = room.arriving_today
     ? `<span class="rounded-full bg-violet-100 px-2 py-0.5 text-xs text-violet-800">Arriving today</span>`
     : "";
+  const review = room.needs_review
+    ? `<span class="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-800">Needs review</span>`
+    : "";
   return `
     <li>
       <button data-room="${esc(room.number)}"
               class="w-full rounded-xl border border-l-4 border-stone-200 ${STATUS_STYLE[room.status]} bg-white p-3 text-left hover:shadow-sm">
         <div class="flex items-center justify-between gap-2">
-          <span class="text-base font-semibold">${esc(room.number)}</span>${arriving}
+          <span class="text-base font-semibold">${esc(room.number)}</span>
+          <span class="flex gap-1">${review}${arriving}</span>
         </div>
         <p class="mt-1 text-sm text-stone-700">${esc(guestLabel(room))}</p>
         <p class="mt-1 text-xs text-stone-500">

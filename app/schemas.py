@@ -30,6 +30,7 @@ class RoomOut(BaseModel):
     arriving_today: bool
     cleaner_name: str | None
     open_task_count: int
+    needs_review: bool
     updated_at: datetime
 
 

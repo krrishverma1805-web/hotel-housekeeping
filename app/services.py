@@ -4,6 +4,7 @@ from datetime import date
 
 from fastapi import HTTPException
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app import llm
@@ -120,7 +121,12 @@ def record_event(db: Session, event: EventIn) -> tuple[Room, bool, bool]:
         vacate(room)
     elif applied:
         check_in(room, event.guest_name, event.occurred_at.date())
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        # The same event arrived twice at the same moment and the other copy was saved first.
+        db.rollback()
+        return get_room(db, event.room_number), True, False
     return room, False, applied
 
 

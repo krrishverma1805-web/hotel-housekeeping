@@ -45,15 +45,17 @@ Draft of the short note for the submission. Edit it so it's in your own words.
   event that arrives very late is only compared with other events, not with
   what staff did by hand.
 - Duplicate events are found by checking for the `event_id` before inserting.
-  Two copies arriving at exactly the same moment could both pass the check; the
-  unique constraint would then reject the second with a 500 instead of a clean
-  `duplicate: true`.
+  If two copies arrive at exactly the same moment, the unique constraint on
+  `event_id` rejects the second and it is answered as `duplicate: true`.
 - When a guest checks out, their open request tasks stay open for staff to
   close.
 - No login. Anyone with the link can change the board, which the brief asks for.
 - The board doesn't update by itself; staff tap Refresh, and it reloads after
   every action.
 - SQLite on a free host resets on restart.
+- The seed's arrival dates are set relative to the day the data is created, so
+  "Arriving today" is only right on that day. On the free host the data is
+  recreated whenever the service wakes up; locally, delete `housekeeping.db`.
 
 ## What I'd do next
 
