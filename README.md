@@ -131,6 +131,18 @@ Common changes:
 
 ## Deploy
 
-`render.yaml` deploys this to Render's free tier: connect the repo, then set
-`GEMINI_API_KEY` in the dashboard. The free tier's disk isn't persistent,
-so the board goes back to the seed data whenever the service restarts.
+The live board runs on Vercel's free plan, which runs `app/main.py` as a
+function. Functions can't keep a file between requests, so the live site uses
+a free Neon Postgres database instead of SQLite: Vercel sets `DATABASE_URL`
+when the database is added from the project's **Storage** tab, and
+`app/database.py` switches to Postgres when it sees it. `GEMINI_API_KEY` is set
+in the project's environment variables, never in the code.
+
+The tests run against Postgres as well as SQLite:
+
+```bash
+TEST_DATABASE_URL=postgresql://user:password@localhost:5432/housekeeping pytest
+```
+
+The live database keeps its data between visits. Wipe its tables from the Neon
+console to go back to the seed data.

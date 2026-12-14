@@ -3,6 +3,7 @@
 Run with: uvicorn app.main:app --reload
 """
 
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -11,19 +12,26 @@ from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from sqlalchemy.exc import IntegrityError, ProgrammingError
 
 from app import api
 from app.database import Base, SessionLocal, engine
 from app.seed import CLEANERS, seed_rooms
 
 APP_DIR = Path(__file__).parent
+log = logging.getLogger(__name__)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    Base.metadata.create_all(engine)
-    with SessionLocal() as db:
-        seed_rooms(db)
+    try:
+        Base.metadata.create_all(engine)
+        with SessionLocal() as db:
+            seed_rooms(db)
+    except (IntegrityError, ProgrammingError):
+        # On Vercel two copies of the app can start at once; if the other one
+        # created the tables or seeded the rooms first, its data is used.
+        log.info("Database was set up by another instance")
     yield
 
 

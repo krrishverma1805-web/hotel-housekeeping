@@ -5,9 +5,13 @@ Draft of the short note for the submission. Edit it so it's in your own words.
 ## Decisions
 
 - **One process, no build step.** FastAPI serves the page and the API, and
-  SQLite holds the data. The page is server-rendered HTML with a little plain
+  a database holds the data. The page is server-rendered HTML with a little plain
   JavaScript. For ten rooms and one screen, a frontend framework would add
   more to explain than it saves.
+- **SQLite locally, Postgres when live.** Vercel's free plan runs the app as
+  short-lived functions that can't keep a file, so the live site uses a free
+  Neon Postgres database. Only `app/database.py` knows the difference; the
+  tests pass on both.
 - **Rules live in one file.** `app/services.py` holds every state change, so the
   routes stay one line each and the rules are easy to find and test.
 - **The board never trusts itself.** After every action the page reloads the
@@ -52,10 +56,9 @@ Draft of the short note for the submission. Edit it so it's in your own words.
 - No login. Anyone with the link can change the board, which the brief asks for.
 - The board doesn't update by itself; staff tap Refresh, and it reloads after
   every action.
-- SQLite on a free host resets on restart.
 - The seed's arrival dates are set relative to the day the data is created, so
-  "Arriving today" is only right on that day. On the free host the data is
-  recreated whenever the service wakes up; locally, delete `housekeeping.db`.
+  "Arriving today" is only right on that day. Locally, delete `housekeeping.db`
+  to reseed; on the live site, empty the tables in the Neon console.
 
 ## What I'd do next
 
