@@ -1,7 +1,8 @@
 # Housekeeping board
 
 A small web app for hotel housekeeping staff: a board of rooms grouped into
-**Occupied**, **Dirty** and **Ready**, built for a phone. Tap a room to assign a
+**Occupied**, **Dirty** and **Ready**. It's built for phones first and lays out
+for tablets and desktops too. Tap a room to assign a
 cleaner, mark it cleaned, check the guest out, tick off tasks or add a guest
 request. An LLM turns free-text guest requests into tasks.
 
@@ -116,7 +117,8 @@ app/
   seed.py          the ten starting rooms and the cleaner list
   database.py      SQLite engine and session
   templates/index.html   page layout
-  static/app.js          board, room panel and actions
+  static/app.js          board, room panel, actions and auto-refresh
+  static/app.css         animations and the panel's slide-in
 tests/             pytest, one file per area
 ```
 
@@ -128,7 +130,8 @@ Common changes:
 - **Add a field to rooms:** `models.py` (column), `schemas.py` (`RoomOut`), then
   show it in `roomCard` / `renderPanel` in `app/static/app.js`. Delete
   `housekeeping.db` so the table is recreated.
-- **Change the look:** Tailwind classes in `index.html` and `app.js`.
+- **Change the look:** Tailwind classes in `index.html` and `app.js`; motion is
+  in `app.css`.
 
 ## Deploy
 

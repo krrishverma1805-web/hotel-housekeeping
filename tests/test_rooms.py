@@ -31,6 +31,15 @@ def test_checkout_twice_is_rejected_and_keeps_one_task(client):
     assert len(open_tasks(client, "101", "cleaning")) == 1
 
 
+def test_board_page_has_all_three_columns(client):
+    page = client.get("/")
+
+    assert page.status_code == 200
+    for status in ("occupied", "dirty", "ready"):
+        assert f'data-column="{status}"' in page.text
+    assert client.get("/static/app.css").status_code == 200
+
+
 def test_unknown_room_returns_404(client):
     response = client.post("/api/rooms/999/checkout")
 

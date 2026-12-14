@@ -12,6 +12,13 @@ Draft of the short note for the submission. Edit it so it's in your own words.
   short-lived functions that can't keep a file, so the live site uses a free
   Neon Postgres database. Only `app/database.py` knows the difference; the
   tests pass on both.
+- **Phone first, the same page everywhere.** On a phone the board shows one
+  status at a time behind tabs (tap or swipe), and a room opens as a sheet from
+  the bottom that can be dragged down to close. From tablet width up, all three
+  columns sit side by side and the room opens as a drawer on the right. It's
+  still one template and one script; the motion lives in a small `app.css`
+  and is switched off when the device asks for reduced motion. Text fields are
+  16px on phones so iOS doesn't zoom in when you type.
 - **Rules live in one file.** `app/services.py` holds every state change, so the
   routes stay one line each and the rules are easy to find and test.
 - **The board never trusts itself.** After every action the page reloads the
@@ -56,15 +63,17 @@ Draft of the short note for the submission. Edit it so it's in your own words.
 - When a guest checks out, their open request tasks stay open for staff to
   close.
 - No login. Anyone with the link can change the board, which the brief asks for.
-- The board doesn't update by itself; staff tap Refresh, and it reloads after
-  every action.
+- The board checks for changes every 15 seconds while the page is on screen,
+  and changed rooms glow briefly. That's polling, not live push, so another
+  person's change can take up to 15 seconds to show. The open room panel isn't
+  refreshed on that timer, so it never wipes a request someone is typing.
 - The seed's arrival dates are set relative to the day the data is created, so
   "Arriving today" is only right on that day. Locally, delete `housekeeping.db`
   to reseed; on the live site, empty the tables in the Neon console.
 
 ## What I'd do next
 
-- Auto-refresh the board (polling every few seconds is enough at this size).
+- Push changes to open boards (server-sent events) instead of polling.
 - Record board actions as events too, so all changes share one timeline.
 - Let staff edit or split a "Needs review" task instead of only closing it.
 - A short history per room (who cleaned it, when).

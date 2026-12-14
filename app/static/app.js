@@ -1,20 +1,61 @@
 // Board page. Every change goes through the JSON API, then the board and
 // the open panel are reloaded from the server so they never drift apart.
 
+const app = document.getElementById("app");
 const board = document.getElementById("board");
-const boardStatus = document.getElementById("board-status");
+const boardError = document.getElementById("board-error");
+const tabs = document.getElementById("tabs");
+const search = document.getElementById("search");
+const refreshButton = document.getElementById("refresh");
+const updated = document.getElementById("updated");
 const panel = document.getElementById("panel");
+const sheet = panel.querySelector(".sheet");
 const panelBody = document.getElementById("panel-body");
 const toast = document.getElementById("toast");
 
 const STATUSES = ["occupied", "dirty", "ready"];
-const STATUS_STYLE = {
-  occupied: "border-l-sky-400",
-  dirty: "border-l-amber-400",
-  ready: "border-l-emerald-400",
+const STATUS = {
+  occupied: {
+    label: "Occupied",
+    dot: "bg-sky-500",
+    pill: "bg-sky-50 text-sky-700",
+    hint: "A guest is staying. Check out when they leave.",
+    empty: "No guests in right now",
+  },
+  dirty: {
+    label: "Dirty",
+    dot: "bg-amber-500",
+    pill: "bg-amber-50 text-amber-800",
+    hint: "Needs cleaning. Mark it cleaned when it's done.",
+    empty: "Nothing to clean",
+  },
+  ready: {
+    label: "Ready",
+    dot: "bg-emerald-500",
+    pill: "bg-emerald-50 text-emerald-700",
+    hint: "Clean and ready for the next guest.",
+    empty: "No rooms ready yet",
+  },
+};
+const QUICK_REQUESTS = ["Extra towels", "More pillows", "Skip cleaning today"];
+const AUTO_REFRESH_MS = 15000;
+
+const ICON_PATHS = {
+  check: '<path d="M5 13l4 4L19 7"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  alert: '<circle cx="12" cy="12" r="9"/><path d="M12 8v4m0 4h.01"/>',
+  sparkle: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/>',
+  cleaned: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/>',
+  door: '<path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/>',
 };
 
+let rooms = []; // the last list the server sent
+let lastSeen = null; // room number -> its JSON at the last render, to spot changes
+let activeTab = "dirty"; // the column phones show; housekeeping starts with dirty rooms
 let openRoomNumber = null;
+let loadCount = 0;
+
+// ---- Helpers ----
 
 async function api(path, { method = "GET", body } = {}) {
   const response = await fetch(path, {
@@ -40,6 +81,15 @@ function esc(value) {
   return String(value ?? "").replace(/[&<>"']/g, (char) => entities[char]);
 }
 
+function icon(name, size = "h-5 w-5") {
+  return `<svg class="${size} shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+               stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name]}</svg>`;
+}
+
+const SPINNER = `<svg class="h-5 w-5 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+  <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="3" opacity="0.25"/>
+  <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>`;
+
 function guestLabel(room) {
   if (room.guest_name) return room.guest_name;
   return room.status === "occupied" ? "Guest (no name given)" : "No guest";
@@ -49,67 +99,181 @@ function plural(count, word) {
   return `${count} ${word}${count === 1 ? "" : "s"}`;
 }
 
-function showToast(message) {
-  toast.textContent = message;
-  toast.hidden = false;
+function badge(text, colors) {
+  return `<span class="whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${colors}">${esc(text)}</span>`;
+}
+
+function wait(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+// Restart a CSS animation on an element that is already on the page.
+function replay(element, className) {
+  element.classList.remove(className);
+  void element.offsetWidth;
+  element.classList.add(className);
+}
+
+function isPhone() {
+  return !window.matchMedia("(min-width: 768px)").matches;
+}
+
+function showToast(message, kind = "error") {
+  const text = message.charAt(0).toUpperCase() + message.slice(1);
+  const color = kind === "error" ? "text-red-300" : "text-emerald-300";
+  toast.innerHTML = `<span class="${color}">${icon(kind === "error" ? "alert" : "check")}</span><span>${esc(text)}</span>`;
+  toast.classList.add("show");
   clearTimeout(showToast.timer);
-  showToast.timer = setTimeout(() => (toast.hidden = true), 4000);
+  showToast.timer = setTimeout(() => toast.classList.remove("show"), kind === "error" ? 5000 : 2500);
 }
 
 // ---- Board ----
 
-async function loadBoard() {
+async function loadBoard({ quiet = false } = {}) {
+  const thisLoad = ++loadCount;
   try {
-    renderBoard(await api("/api/rooms"));
-    boardStatus.hidden = true;
+    const latest = await api("/api/rooms");
+    if (thisLoad !== loadCount) return; // a newer load has started; let that one win
+    const changed = JSON.stringify(latest) !== JSON.stringify(rooms);
+    rooms = latest;
+    if (changed || !lastSeen) renderBoard();
+    boardError.hidden = true;
     board.hidden = false;
+    updated.textContent = `${todayLabel()} · Updated ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
   } catch (error) {
-    if (!board.hidden) return showToast(`Couldn't refresh the board: ${error.message}`);
-    boardStatus.innerHTML = `
-      <p>Couldn't load rooms: ${esc(error.message)}</p>
-      <button data-retry class="mt-3 rounded-lg bg-stone-800 px-4 py-2 text-white">Try again</button>`;
+    if (thisLoad !== loadCount) return;
+    if (!lastSeen) return showBoardError(error.message);
+    if (quiet) updated.textContent = `${todayLabel()} · Can't reach the server, retrying…`;
+    else showToast(`Couldn't refresh the board: ${error.message}`);
   }
 }
 
-function renderBoard(rooms) {
+function todayLabel() {
+  return new Date().toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });
+}
+
+function showBoardError(message) {
+  board.hidden = true;
+  boardError.hidden = false;
+  boardError.innerHTML = `
+    <p>Couldn't load rooms: ${esc(message)}</p>
+    <button data-retry class="mt-4 rounded-xl bg-stone-900 px-5 py-2.5 font-medium text-white transition active:scale-95">Try again</button>`;
+}
+
+function matchesSearch(room, query) {
+  if (!query) return true;
+  return [room.number, room.guest_name, room.cleaner_name].some((value) => value?.toLowerCase().includes(query));
+}
+
+function renderBoard() {
+  const query = search.value.trim().toLowerCase();
+  const shown = rooms.filter((room) => matchesSearch(room, query));
+  const firstRender = !lastSeen;
+  const seen = new Map(rooms.map((room) => [room.number, JSON.stringify(room)]));
+
   for (const status of STATUSES) {
-    const inColumn = rooms.filter((room) => room.status === status);
-    board.querySelector(`[data-count="${status}"]`).textContent = inColumn.length;
+    const inColumn = shown.filter((room) => room.status === status);
+    setCount(status, inColumn.length, !firstRender);
     board.querySelector(`[data-column="${status}"]`).innerHTML = inColumn.length
-      ? inColumn.map(roomCard).join("")
-      : `<li class="rounded-xl border border-dashed border-stone-300 p-4 text-sm text-stone-400">No rooms</li>`;
+      ? inColumn
+          .map((room, index) => {
+            const changed = !firstRender && lastSeen.get(room.number) !== seen.get(room.number);
+            return roomCard(room, index, firstRender ? "rise" : changed ? "flash" : "");
+          })
+          .join("")
+      : emptyColumn(query ? "No matches" : STATUS[status].empty);
+  }
+  lastSeen = seen;
+
+  // While searching on a phone, jump to a tab that has matches.
+  const counts = STATUSES.map((status) => shown.filter((room) => room.status === status).length);
+  if (query && !counts[STATUSES.indexOf(activeTab)] && counts.some(Boolean)) {
+    showTab(STATUSES[counts.findIndex(Boolean)]);
   }
 }
 
-function roomCard(room) {
-  const arriving = room.arriving_today
-    ? `<span class="rounded-full bg-violet-100 px-2 py-0.5 text-xs text-violet-800">Arriving today</span>`
-    : "";
-  const review = room.needs_review
-    ? `<span class="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-800">Needs review</span>`
-    : "";
+function setCount(status, count, animate) {
+  for (const element of document.querySelectorAll(`[data-count="${status}"]`)) {
+    if (animate && element.textContent !== String(count)) replay(element, "bump");
+    element.textContent = count;
+  }
+}
+
+function emptyColumn(text) {
+  return `<li class="rise rounded-2xl border-2 border-dashed border-stone-300/80 p-6 text-center text-sm text-stone-400 sm:col-span-2 md:col-span-1">${esc(text)}</li>`;
+}
+
+function roomCard(room, index, motion) {
+  const badges = [
+    room.needs_review && badge("Needs review", "bg-amber-100 text-amber-800"),
+    room.arriving_today && badge("Arriving today", "bg-violet-100 text-violet-800"),
+  ].filter(Boolean);
+  const tasks = room.open_task_count
+    ? `<span class="rounded-full bg-stone-900 px-2 py-0.5 font-medium text-white">${plural(room.open_task_count, "task")}</span>`
+    : `<span class="text-stone-400">No tasks</span>`;
   return `
-    <li>
-      <button data-room="${esc(room.number)}"
-              class="w-full rounded-xl border border-l-4 border-stone-200 ${STATUS_STYLE[room.status]} bg-white p-3 text-left hover:shadow-sm">
-        <div class="flex items-center justify-between gap-2">
-          <span class="text-base font-semibold">${esc(room.number)}</span>
-          <span class="flex gap-1">${review}${arriving}</span>
+    <li class="${motion}" style="--i: ${index}">
+      <button data-room="${esc(room.number)}" aria-label="Room ${esc(room.number)}, ${STATUS[room.status].label}"
+              class="card w-full rounded-2xl bg-white p-4 text-left shadow-sm ring-1 ring-stone-200/80 hover:shadow-md
+                     focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900">
+        <div class="flex items-start justify-between gap-2">
+          <span class="flex items-center gap-2 text-lg font-semibold tabular-nums text-stone-900">
+            <span class="h-2.5 w-2.5 rounded-full ${STATUS[room.status].dot}"></span>${esc(room.number)}
+          </span>
+          <span class="flex flex-wrap justify-end gap-1">${badges.join("")}</span>
         </div>
-        <p class="mt-1 text-sm text-stone-700">${esc(guestLabel(room))}</p>
-        <p class="mt-1 text-xs text-stone-500">
-          ${esc(room.cleaner_name || "No cleaner")} · ${plural(room.open_task_count, "open task")}
-        </p>
+        <p class="mt-1 truncate text-sm ${room.guest_name ? "font-medium text-stone-700" : "text-stone-400"}">${esc(guestLabel(room))}</p>
+        <div class="mt-3 flex items-center justify-between gap-2 text-xs text-stone-500">
+          ${cleanerTag(room.cleaner_name)}${tasks}
+        </div>
       </button>
     </li>`;
+}
+
+function cleanerTag(name) {
+  if (!name) {
+    return `<span class="flex items-center gap-1.5 text-stone-400">
+      <span class="h-6 w-6 rounded-full border-2 border-dashed border-stone-300"></span>No cleaner</span>`;
+  }
+  return `<span class="flex min-w-0 items-center gap-1.5 font-medium text-stone-700">
+    <span class="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-stone-800 text-[11px] text-white">${esc(name.charAt(0))}</span>
+    <span class="truncate">${esc(name)}</span></span>`;
+}
+
+// Phones show one column at a time; on wider screens md:block shows all three.
+function showTab(status) {
+  activeTab = status;
+  for (const section of board.querySelectorAll("[data-section]")) {
+    section.classList.toggle("hidden", section.dataset.section !== status);
+  }
+  for (const tab of tabs.querySelectorAll("[data-tab]")) {
+    tab.setAttribute("aria-pressed", tab.dataset.tab === status);
+  }
+}
+
+function switchTab(status) {
+  if (status === activeTab) return;
+  showTab(status);
+  replay(board.querySelector(`[data-section="${status}"]`), "rise");
 }
 
 // ---- Room panel ----
 
 async function openRoom(number) {
   openRoomNumber = number;
+  panelBody.innerHTML = `
+    <h2 class="text-2xl font-semibold tracking-tight">Room ${esc(number)}</h2>
+    <div class="mt-5 animate-pulse space-y-3">
+      <div class="h-12 rounded-xl bg-stone-100"></div>
+      <div class="h-10 rounded-xl bg-stone-100"></div>
+      <div class="h-28 rounded-xl bg-stone-100"></div>
+    </div>`;
   panel.hidden = false;
-  panelBody.innerHTML = `<p class="py-8 text-center text-sm text-stone-500">Loading room ${esc(number)}…</p>`;
+  app.inert = true;
+  document.body.classList.add("overflow-hidden");
+  void panel.offsetWidth; // draw the closed position first so the slide-in animates
+  panel.classList.add("open");
+  sheet.focus({ preventScroll: true });
   await refreshPanel();
 }
 
@@ -119,92 +283,150 @@ async function refreshPanel() {
     renderPanel(await api(`/api/rooms/${encodeURIComponent(openRoomNumber)}`));
   } catch (error) {
     panelBody.innerHTML = `
-      <div class="flex justify-end"><button data-close class="px-2 text-stone-500" aria-label="Close">✕</button></div>
-      <p class="py-6 text-center text-sm text-red-700">Couldn't load this room: ${esc(error.message)}</p>`;
+      <div class="flex justify-end">${closeButton()}</div>
+      <p class="py-8 text-center text-sm text-red-700">Couldn't load this room: ${esc(error.message)}</p>`;
   }
 }
 
 function closePanel() {
+  if (!openRoomNumber) return;
+  const number = openRoomNumber;
   openRoomNumber = null;
-  panel.hidden = true;
+  panel.classList.remove("open");
+  app.inert = false;
+  document.body.classList.remove("overflow-hidden");
+  setTimeout(() => {
+    if (!openRoomNumber) panel.hidden = true; // unless another room opened meanwhile
+  }, 400);
+  board.querySelector(`[data-room="${CSS.escape(number)}"]`)?.focus({ preventScroll: true });
+}
+
+function closeButton() {
+  return `<button data-close aria-label="Close"
+                  class="-m-2 rounded-full p-2 text-stone-400 transition hover:bg-stone-100 hover:text-stone-700">${icon("close", "h-6 w-6")}</button>`;
+}
+
+function sectionTitle(text) {
+  return `<h3 class="mt-7 text-xs font-semibold uppercase tracking-wider text-stone-400">${text}</h3>`;
 }
 
 function renderPanel(room) {
+  const status = STATUS[room.status];
   const tasks = room.open_tasks.length
     ? room.open_tasks.map(taskItem).join("")
-    : `<li class="text-sm text-stone-400">No open tasks</li>`;
+    : `<li class="rounded-xl bg-stone-50 p-4 text-center text-sm text-stone-400">No open tasks</li>`;
   panelBody.innerHTML = `
-    <div class="flex items-start justify-between">
-      <div>
-        <h2 class="text-xl font-semibold">Room ${esc(room.number)}</h2>
-        <p class="text-sm text-stone-500"><span class="capitalize">${esc(room.status)}</span> · ${esc(guestLabel(room))}</p>
+    <div class="flex items-start justify-between gap-3">
+      <div class="min-w-0">
+        <h2 class="text-2xl font-semibold tracking-tight text-stone-900">Room ${esc(room.number)}</h2>
+        <div class="mt-2 flex flex-wrap items-center gap-2 text-sm text-stone-500">
+          ${badge(status.label, status.pill)}
+          <span class="truncate">${esc(guestLabel(room))}</span>
+          ${room.arriving_today ? badge("Arriving today", "bg-violet-100 text-violet-800") : ""}
+        </div>
       </div>
-      <button data-close class="px-2 text-xl text-stone-500" aria-label="Close">✕</button>
+      ${closeButton()}
     </div>
 
-    <label class="mt-5 block text-sm font-medium">Cleaner
-      <select data-action="assign" class="mt-1 w-full rounded-lg border border-stone-300 bg-white p-2.5">
-        ${cleanerOptions(room.cleaner_name)}
-      </select>
-    </label>
-
-    <div class="mt-4 grid grid-cols-2 gap-2">
-      ${actionButton("clean", "Mark cleaned", room.status === "dirty")}
-      ${actionButton("checkout", "Check out", room.status === "occupied")}
+    <p class="mt-5 rounded-xl bg-stone-50 px-4 py-3 text-sm text-stone-600">${status.hint}</p>
+    <div class="mt-3 grid grid-cols-2 gap-2">
+      ${actionButton("clean", "Mark cleaned", "cleaned", room.status === "dirty", "bg-emerald-600 hover:bg-emerald-700")}
+      ${actionButton("checkout", "Check out", "door", room.status === "occupied", "bg-sky-600 hover:bg-sky-700")}
     </div>
 
-    <h3 class="mt-6 text-sm font-medium">Open tasks</h3>
-    <ul class="mt-2 space-y-2">${tasks}</ul>
+    ${sectionTitle("Cleaner")}
+    <div class="mt-3 flex flex-wrap gap-2">${cleanerChips(room.cleaner_name)}</div>
 
-    <form data-action="guest-request" class="mt-6">
-      <label for="guest-message" class="text-sm font-medium">Guest request</label>
+    ${sectionTitle(`Open tasks${room.open_tasks.length ? ` · ${room.open_tasks.length}` : ""}`)}
+    <ul class="mt-3 space-y-2">${tasks}</ul>
+
+    ${sectionTitle("Guest request")}
+    <form data-action="guest-request" class="mt-3">
+      <label for="guest-message" class="sr-only">What did the guest ask for?</label>
       <textarea id="guest-message" name="message" rows="3" maxlength="500" required
-                placeholder="e.g. Extra towels please, and skip cleaning today"
-                class="mt-1 w-full rounded-lg border border-stone-300 p-2.5 text-sm"></textarea>
-      <button type="submit" class="mt-2 w-full rounded-lg bg-stone-800 py-3 text-sm font-medium text-white disabled:opacity-50">
-        Add request
+                placeholder="What did the guest ask for?"
+                class="w-full resize-none rounded-xl border-0 bg-stone-50 p-3 text-base ring-1 ring-stone-200 transition
+                       placeholder:text-stone-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-stone-900 md:text-sm"></textarea>
+      <div class="mt-2 flex flex-wrap gap-2">
+        ${QUICK_REQUESTS.map(
+          (text) => `<button type="button" data-quick="${esc(text)}"
+                       class="rounded-full bg-stone-100 px-3 py-1.5 text-xs font-medium text-stone-600 transition hover:bg-stone-200 active:scale-95">+ ${esc(text)}</button>`,
+        ).join("")}
+      </div>
+      <button type="submit"
+              class="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-stone-900 py-3.5 text-sm font-semibold text-white
+                     shadow-sm transition hover:bg-stone-800 active:scale-[0.98] disabled:opacity-70">
+        ${icon("sparkle")} Add request
       </button>
-      <p data-result class="mt-2 text-sm text-stone-600"></p>
+      <p class="mt-2 text-center text-xs text-stone-400">AI turns it into tasks. Anything unclear goes to review.</p>
+      <div data-result aria-live="polite"></div>
     </form>`;
 }
 
-function cleanerOptions(current) {
-  const names = current && !CLEANERS.includes(current) ? [...CLEANERS, current] : CLEANERS;
-  return [`<option value="">Unassigned</option>`]
-    .concat(names.map((name) => `<option ${name === current ? "selected" : ""}>${esc(name)}</option>`))
-    .join("");
-}
-
-function actionButton(action, label, enabled) {
+function actionButton(action, label, iconName, enabled, colors) {
+  const look = enabled
+    ? `${colors} text-white shadow-sm active:scale-[0.97] disabled:opacity-60`
+    : "bg-stone-100 text-stone-400 cursor-not-allowed";
   return `
     <button data-action="${action}" ${enabled ? "" : "disabled"}
-            class="rounded-lg border border-stone-300 py-3 text-sm font-medium hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-40">
-      ${label}
+            class="flex items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-semibold transition ${look}">
+      ${icon(iconName)} ${label}
     </button>`;
 }
 
+function cleanerChips(current) {
+  const names = current && !CLEANERS.includes(current) ? [...CLEANERS, current] : CLEANERS;
+  return ["", ...names]
+    .map((name) => {
+      const chosen = name === (current || "");
+      const look = chosen ? "bg-stone-900 text-white ring-stone-900" : "bg-white text-stone-700 ring-stone-200 hover:bg-stone-50";
+      return `
+        <button data-action="assign" data-cleaner="${esc(name)}" aria-pressed="${chosen}"
+                class="rounded-full px-4 py-2 text-sm font-medium ring-1 transition active:scale-95 disabled:opacity-60 ${look}">
+          ${name ? esc(name) : "Unassigned"}
+        </button>`;
+    })
+    .join("");
+}
+
 function taskItem(task) {
-  const review = task.needs_review
-    ? `<span class="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-amber-800">Needs review</span>`
-    : "";
+  const review = task.needs_review ? badge("Needs review", "bg-amber-100 text-amber-800") : "";
   return `
-    <li class="flex items-start justify-between gap-3 rounded-lg border border-stone-200 p-3">
-      <div class="min-w-0 text-sm">
-        <p class="break-words">${esc(task.note)}</p>
-        <p class="mt-1 text-xs text-stone-500">${task.kind === "cleaning" ? "Cleaning" : "Request"}${review}</p>
+    <li class="flex items-start gap-3 rounded-xl bg-white p-3 ring-1 ring-stone-200">
+      <div class="min-w-0 flex-1 text-sm">
+        <p class="break-words text-stone-800">${esc(task.note)}</p>
+        <p class="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-stone-500">
+          ${task.kind === "cleaning" ? "Cleaning" : "Guest request"}${review}
+        </p>
       </div>
-      <button data-action="done" data-task="${task.id}"
-              class="shrink-0 rounded-lg border border-stone-300 px-3 py-2 text-sm hover:bg-stone-50 disabled:opacity-40">Done</button>
+      <button data-action="done" data-task="${task.id}" aria-label="Mark done: ${esc(task.note)}"
+              class="flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-sm font-medium text-stone-700 ring-1 ring-stone-300
+                     transition hover:bg-emerald-50 hover:text-emerald-700 hover:ring-emerald-300 active:scale-95">
+        ${icon("check", "h-4 w-4")} Done
+      </button>
     </li>`;
+}
+
+function requestResult(result) {
+  const sorted = !result.needs_review;
+  const title = sorted
+    ? result.tasks.length ? `Added ${plural(result.tasks.length, "task")}` : "Nothing to add"
+    : "Added for staff to review";
+  return `
+    <div class="rise mt-3 flex gap-3 rounded-xl p-3 text-sm ${sorted ? "bg-emerald-50 text-emerald-900" : "bg-amber-50 text-amber-900"}">
+      ${icon(sorted ? "check" : "alert")}
+      <div><p class="font-semibold">${title}</p>${result.notes ? `<p class="mt-0.5 opacity-80">${esc(result.notes)}</p>` : ""}</div>
+    </div>`;
 }
 
 // ---- Actions ----
 
-async function runAction(control, request) {
+async function runAction(control, request, successMessage) {
   control.disabled = true;
   try {
     const result = await request();
     await Promise.all([refreshPanel(), loadBoard()]);
+    if (successMessage) showToast(successMessage, "success");
     return result;
   } catch (error) {
     showToast(error.message);
@@ -216,20 +438,40 @@ function roomPath(action) {
   return `/api/rooms/${encodeURIComponent(openRoomNumber)}/${action}`;
 }
 
-panelBody.addEventListener("change", (event) => {
-  const select = event.target.closest('[data-action="assign"]');
-  if (!select) return;
-  runAction(select, () => api(roomPath("assign"), { method: "POST", body: { cleaner_name: select.value || null } }));
-});
+async function completeTask(button, taskId) {
+  const item = button.closest("li");
+  button.className = "flex shrink-0 items-center gap-1 rounded-full bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white";
+  const result = await runAction(button, async () => {
+    const task = await api(`/api/tasks/${taskId}/done`, { method: "POST" });
+    item.classList.add("leave");
+    await wait(200);
+    return task;
+  });
+  if (!result) refreshPanel(); // put the button back as the server has it
+}
+
+function addQuickRequest(text) {
+  const field = panelBody.querySelector("#guest-message");
+  field.value = [field.value.trim(), text].filter(Boolean).join(", ");
+}
 
 panelBody.addEventListener("click", (event) => {
+  const quick = event.target.closest("[data-quick]");
+  if (quick) return addQuickRequest(quick.dataset.quick);
+
   const button = event.target.closest("button[data-action]");
   if (!button) return;
-  const { action, task } = button.dataset;
-  if (action === "clean" || action === "checkout") {
-    runAction(button, () => api(roomPath(action), { method: "POST" }));
+  const { action, task, cleaner } = button.dataset;
+  const number = openRoomNumber;
+  if (action === "clean") {
+    runAction(button, () => api(roomPath("clean"), { method: "POST" }), `Room ${number} is ready`);
+  } else if (action === "checkout") {
+    runAction(button, () => api(roomPath("checkout"), { method: "POST" }), `Room ${number} checked out and needs cleaning`);
+  } else if (action === "assign" && button.getAttribute("aria-pressed") !== "true") {
+    const message = cleaner ? `${cleaner} is on room ${number}` : `Room ${number} has no cleaner now`;
+    runAction(button, () => api(roomPath("assign"), { method: "POST", body: { cleaner_name: cleaner || null } }), message);
   } else if (action === "done") {
-    runAction(button, () => api(`/api/tasks/${task}/done`, { method: "POST" }));
+    completeTask(button, task);
   }
 });
 
@@ -239,41 +481,100 @@ panelBody.addEventListener("submit", async (event) => {
   const button = form.querySelector('button[type="submit"]');
   const message = form.message.value.trim();
   if (!message) return;
-  button.textContent = "Adding…";
+  const label = button.innerHTML;
+  button.innerHTML = `${SPINNER} Sorting the request…`;
   const result = await runAction(button, () =>
     api("/api/guest-request", { method: "POST", body: { room_number: openRoomNumber, message } }),
   );
   if (!result) {
-    button.textContent = "Add request";
+    button.innerHTML = label;
     return;
   }
-  // The panel has been re-rendered, so look the result line up again.
-  const summary = result.needs_review
-    ? "Added for staff to review."
-    : `Added ${plural(result.tasks.length, "task")}.`;
-  panelBody.querySelector("[data-result]").textContent = [summary, result.notes].filter(Boolean).join(" ");
+  // The panel has been re-rendered, so look the result spot up again.
+  panelBody.querySelector("[data-result]").innerHTML = requestResult(result);
 });
 
 panel.addEventListener("click", (event) => {
   if (event.target.closest("[data-close]")) closePanel();
 });
 
+// Drag the handle down to close the sheet on a phone.
+const dragHandle = panel.querySelector("[data-drag]");
+let dragStartY = null;
+dragHandle.addEventListener("touchstart", (event) => {
+  dragStartY = event.touches[0].clientY;
+  sheet.style.transition = "none";
+}, { passive: true });
+dragHandle.addEventListener("touchmove", (event) => {
+  const distance = Math.max(0, event.touches[0].clientY - dragStartY);
+  sheet.style.transform = `translateY(${distance}px)`;
+}, { passive: true });
+dragHandle.addEventListener("touchend", (event) => {
+  const distance = event.changedTouches[0].clientY - dragStartY;
+  sheet.style.transition = "";
+  sheet.style.transform = "";
+  if (distance > 80) closePanel();
+});
+
+// ---- Board events ----
+
 board.addEventListener("click", (event) => {
   const card = event.target.closest("[data-room]");
   if (card) openRoom(card.dataset.room);
 });
 
-boardStatus.addEventListener("click", (event) => {
-  if (event.target.closest("[data-retry]")) {
-    boardStatus.textContent = "Loading rooms…";
-    loadBoard();
+tabs.addEventListener("click", (event) => {
+  const tab = event.target.closest("[data-tab]");
+  if (tab) switchTab(tab.dataset.tab);
+});
+
+// Swipe left or right on a phone to move between tabs.
+let swipeStart = null;
+board.addEventListener("touchstart", (event) => {
+  swipeStart = { x: event.touches[0].clientX, y: event.touches[0].clientY };
+}, { passive: true });
+board.addEventListener("touchend", (event) => {
+  if (!swipeStart || !isPhone()) return;
+  const dx = event.changedTouches[0].clientX - swipeStart.x;
+  const dy = event.changedTouches[0].clientY - swipeStart.y;
+  swipeStart = null;
+  if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return; // a scroll, not a swipe
+  const next = STATUSES[STATUSES.indexOf(activeTab) + (dx < 0 ? 1 : -1)];
+  if (next) switchTab(next);
+});
+
+search.addEventListener("input", renderBoard);
+
+boardError.addEventListener("click", (event) => {
+  if (!event.target.closest("[data-retry]")) return;
+  boardError.textContent = "Trying again…";
+  loadBoard();
+});
+
+refreshButton.addEventListener("click", async () => {
+  const arrows = refreshButton.querySelector("svg");
+  arrows.classList.add("animate-spin");
+  await Promise.all([loadBoard(), refreshPanel(), wait(500)]);
+  arrows.classList.remove("animate-spin");
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && openRoomNumber) closePanel();
+  const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName);
+  if (event.key === "/" && !openRoomNumber && !typing) {
+    event.preventDefault();
+    search.focus();
   }
 });
 
-document.getElementById("refresh").addEventListener("click", () => Promise.all([loadBoard(), refreshPanel()]));
-
-document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && !panel.hidden) closePanel();
+// Keep the board current while the page is on screen, so several staff see
+// each other's changes without tapping Refresh.
+setInterval(() => {
+  if (!document.hidden) loadBoard({ quiet: true });
+}, AUTO_REFRESH_MS);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) loadBoard({ quiet: true });
 });
 
+showTab(activeTab);
 loadBoard();
