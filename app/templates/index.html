@@ -12,7 +12,7 @@
   <title>Housekeeping</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%231c1917'/><path d='M8 21v-6h16v6M8 15v-4h7v4M6 23h20' stroke='white' stroke-width='2' fill='none' stroke-linecap='round'/></svg>">
   <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="stylesheet" href="/static/app.css">
+  <link rel="stylesheet" href="/static/app.css?v={{ version }}">
 </head>
 <body class="min-h-screen bg-stone-100 text-stone-800 antialiased">
   <div id="app">
@@ -114,6 +114,6 @@
     const CLEANERS = {{ cleaners | tojson }};
     const TODAY = "{{ today }}"; // the hotel's date, which can differ from the browser's
   </script>
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v={{ version }}"></script>
 </body>
 </html>

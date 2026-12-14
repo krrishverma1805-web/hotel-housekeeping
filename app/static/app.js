@@ -481,10 +481,10 @@ function renderPanel(room) {
                 placeholder="What did the guest ask for?"
                 class="w-full resize-none rounded-xl border-0 bg-stone-50 p-3 text-base ring-1 ring-stone-200 transition
                        placeholder:text-stone-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-stone-900 md:text-sm"></textarea>
-      <div class="mt-2 flex flex-wrap gap-2">
+      <div class="chip-row mt-2 flex gap-2 overflow-x-auto">
         ${QUICK_REQUESTS.map(
           (text) => `<button type="button" data-quick="${esc(text)}"
-                       class="rounded-full bg-stone-100 px-3 py-1.5 text-xs font-medium text-stone-600 transition hover:bg-stone-200 active:scale-95">+ ${esc(text)}</button>`,
+                       class="shrink-0 whitespace-nowrap rounded-full bg-stone-100 px-2.5 py-1.5 text-xs font-medium text-stone-600 transition hover:bg-stone-200 active:scale-95">+ ${esc(text)}</button>`,
         ).join("")}
       </div>
       <button type="submit"
@@ -495,6 +495,15 @@ function renderPanel(room) {
       <p class="mt-2 text-center text-xs text-stone-400">AI turns it into tasks. Anything unclear goes to review.</p>
       <div data-result aria-live="polite"></div>
     </form>`;
+  panelBody.querySelectorAll(".chip-row").forEach(markHiddenChips);
+}
+
+// Suggestion chips stay on one line however many there are. When they don't
+// all fit, the row scrolls sideways and fades on the side that has more.
+function markHiddenChips(row) {
+  const end = row.scrollWidth - row.clientWidth;
+  row.classList.toggle("more-left", row.scrollLeft > 1);
+  row.classList.toggle("more-right", row.scrollLeft < end - 1);
 }
 
 // The one action that fits the room's status: dirty -> clean it,
@@ -536,7 +545,7 @@ function guestNameForm(action, name, label, iconName, colors) {
 
 // When the next guest is due, so staff can see which rooms to get ready first.
 function arrivalForm(room) {
-  const chip = "rounded-full bg-stone-100 px-3 py-1.5 text-xs font-medium text-stone-600 transition hover:bg-stone-200 active:scale-95";
+  const chip = "shrink-0 whitespace-nowrap rounded-full bg-stone-100 px-2.5 py-1.5 text-xs font-medium text-stone-600 transition hover:bg-stone-200 active:scale-95";
   return `
     <form data-action="arrival">
       <div class="flex gap-2">
@@ -550,7 +559,7 @@ function arrivalForm(room) {
           ${icon("check")} Save
         </button>
       </div>
-      <div class="mt-2 flex flex-wrap gap-2">
+      <div class="chip-row mt-2 flex gap-2 overflow-x-auto">
         <button type="button" data-arrival-in="0" class="${chip}">Today</button>
         <button type="button" data-arrival-in="1" class="${chip}">Tomorrow</button>
         ${room.arrival_date ? `<button type="button" data-action="clear-arrival" class="${chip}">Clear date</button>` : ""}
@@ -668,6 +677,24 @@ panelBody.addEventListener("click", (event) => {
       `Room ${number} has no arrival date now`);
   }
 });
+
+// Scroll events don't bubble, so listen while they travel down instead.
+panelBody.addEventListener("scroll", (event) => {
+  if (event.target.classList?.contains("chip-row")) markHiddenChips(event.target);
+}, true);
+
+// A mouse wheel scrolls up and down; over a chip row that is too long, use it to move the row sideways.
+panelBody.addEventListener("wheel", (event) => {
+  const row = event.target.closest(".chip-row");
+  if (!row || row.scrollWidth <= row.clientWidth || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+  const end = row.scrollWidth - row.clientWidth;
+  const atEdge = (event.deltaY < 0 && row.scrollLeft <= 0) || (event.deltaY > 0 && row.scrollLeft >= end - 1);
+  if (atEdge) return; // let the panel scroll on as usual
+  event.preventDefault();
+  row.scrollLeft += event.deltaY;
+}, { passive: false });
+
+window.addEventListener("resize", () => panelBody.querySelectorAll(".chip-row").forEach(markHiddenChips));
 
 panelBody.addEventListener("submit", (event) => {
   event.preventDefault();

@@ -3,6 +3,7 @@
 Run with: uvicorn app.main:app --reload
 """
 
+import hashlib
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -41,7 +42,17 @@ app.include_router(api.router)
 app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
 templates = Jinja2Templates(directory=APP_DIR / "templates")
 
+# Changes whenever app.css or app.js changes, so browsers fetch the new files
+# after a deploy instead of reusing old copies.
+STATIC_VERSION = hashlib.sha256(
+    b"".join((APP_DIR / "static" / name).read_bytes() for name in ("app.css", "app.js"))
+).hexdigest()[:10]
+
 
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)
 def board(request: Request):
-    return templates.TemplateResponse(request, "index.html", {"cleaners": CLEANERS, "today": hotel_today().isoformat()})
+    return templates.TemplateResponse(
+        request,
+        "index.html",
+        {"cleaners": CLEANERS, "today": hotel_today().isoformat(), "version": STATIC_VERSION},
+    )
