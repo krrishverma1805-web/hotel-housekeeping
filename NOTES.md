@@ -1,7 +1,5 @@
 # Notes
 
-Draft of the short note for the submission. Edit it so it's in your own words.
-
 ## Decisions
 
 - **One process, no build step.** FastAPI serves the page and the API, and
@@ -105,5 +103,50 @@ Draft of the short note for the submission. Edit it so it's in your own words.
 
 ## How I used AI tools
 
-<!-- Fill this in honestly: which tools you used, for what, and what you
-     checked or changed yourself. -->
+I built this with Claude Code, Anthropic's coding agent, running Claude Opus 5.5
+in the Claude desktop app. The brief encourages AI coding tools, and I relied on
+Claude Code a lot, so here is an honest account of what it did and what I did.
+
+Claude Code wrote the code and the tests, and it drafted the README and these
+notes. Before it started I gave it a detailed spec covering the stack, the data
+model, the main API routes, the rules for checkout and cleaning, how the guest
+request feature should fail without losing anything, and the five tests I
+wanted. I also asked for plain code with small functions and all the room rules
+in one file, because I should be able to explain the code and change it.
+
+A big part of my work was using the app and saying what was wrong with it. That
+is how I found that there was no way to check a guest into a ready room, that
+picking a cleaner wiped a guest name I had just typed, that the layout looked
+distorted on a laptop screen, and that the suggestion buttons under the guest
+request box spilled onto a second line. None of these showed up in the tests,
+and each one became a fix. When I asked how the board decides that a room is
+arriving today, it turned out the dates were demo data that nobody could change,
+and that the server counted days in UTC, so before 5:30 in the morning in India
+it still showed yesterday. That question is where the expected arrival dates and
+the hotel time zone came from.
+
+I also had it go back over the brief point by point more than once. One of those
+checks found two problems. Needs review only showed inside a room and not on the
+board, and if two copies of the same booking event arrived at the same instant,
+the second one got a server error. Both are fixed.
+
+Some choices were mine and some were suggestions from Claude Code that I agreed
+to. Guest requests were first written for Claude's API. I chose Gemini instead,
+because I didn't have an Anthropic API key and Gemini has a free tier. Hosting
+took three attempts. Render asked for a credit card even on its free plan, and
+Hugging Face now charges for the kind of Space this app needs, so the app runs
+on Vercel under my own account with a free Neon Postgres database. Claude Code
+made the database code work with Postgres and clicked through the setup screens
+in a browser, while I signed in to each service and entered the API key myself.
+The key is kept in Vercel's settings and has never been committed to the repo.
+
+Along the way Claude Code checked its own work. It ran the tests after each
+change, tried every action in a browser at phone, tablet and laptop sizes, and
+sent real guest messages to Gemini to see how it sorted them. It also made the
+demo video. It wrote a script that drives the live site in a browser and records
+the screen, and the narration is the Mac's text to speech voice reading lines it
+wrote, not my own voice.
+
+The main thing I took from this is that passing tests didn't mean the app was
+right. The problems that mattered to someone actually using it only came out
+when I used it myself.
